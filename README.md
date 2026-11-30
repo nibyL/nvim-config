@@ -4,7 +4,9 @@ Personal Neovim configuration optimized for **Windows + WSL** with focus on:
 - **Modular architecture** (core, plugins, tools, utils)
 - **Cross-platform portability** (Windows / Linux / macOS / WSL)
 - **Native Neovim 0.12+ APIs** (no wrapper plugin)
-- **Strict fail-fast contract** (missing core modules crash explicitly, not silently)
+- **Fail-fast contract on core modules** — tout module `core/` échouant déclenche un arrêt
+  explicite (`cq`) avec log dans `stdpath('log')/startup.log`. Tous les appels de setup
+  passent par `safe.call()` (aucune exception).
 - **Quality tooling** (stylua, luacheck, plenary tests)
 
 ---

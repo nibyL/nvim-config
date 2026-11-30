@@ -67,6 +67,14 @@ If any fails, Neovim starts without that feature.
 
 ---
 
+### Exceptions connues
+
+Aucune. Les appels `env.ensure_snacks_dir()` et `vim.pack.add()` qui contournaient
+le wrapper ont été corrigés (voir `core/options.lua` et `plugins/init.lua`).
+Le health check `:checkhealth monprofil` vérifie l'absence de setup_failures
+et signale les modules non chargés.
+---
+
 ## Environment portability
 
 `utils/env.lua` handles **all** cross-platform differences:
@@ -76,7 +84,8 @@ If any fails, Neovim starts without that feature.
 - Detects `clang` for Treesitter
 - Adds custom paths to `PATH`
 
-**No other file should contain hardcoded OS-specific paths.**
+**No other files should contain OS-specific paths apart from `env.lua`
+and the candidate lists in `health.lua` (which are documented as such).**
 
 ---
 
