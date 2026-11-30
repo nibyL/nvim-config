@@ -60,7 +60,7 @@ lazyload.on('InsertEnter', {
 })
 
 -- Leap : on le laisse immédiat (ou on pourrait le mettre sur des touches)
-vim.pack.add({ 'https://codeberg.org/andyg/leap.nvim' }, { confirm = false })
+pack_add_safe({ 'https://codeberg.org/andyg/leap.nvim' }, 'leap')
 
 -- LSP Config (nécessaire pour l'autocomplétion LSP)
-vim.pack.add({ 'https://github.com/neovim/nvim-lspconfig' }, { confirm = false })
+pack_add_safe({ 'https://github.com/neovim/nvim-lspconfig' }, 'lspconfig')
