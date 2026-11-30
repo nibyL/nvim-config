@@ -22,10 +22,26 @@ return function()
       require('quicker').setup({})
     end)
 
-    -- Gitsigns
-    safe.call('plugins.ui:gitsigns', function()
-      require('gitsigns').setup({})
-    end)
+    -- Gitsigns : chargé à BufReadPost par core.on_demand. Sans fichier ouvert
+    -- (`nvim` seul), le plugin n'est pas encore sur le runtimepath : on attend
+    -- alors ce même événement. Cet autocmd est créé après celui de on_demand,
+    -- donc il s'exécute une fois le plugin chargé. Un vrai échec de chargement
+    -- reste enregistré par safe.call.
+    local function setup_gitsigns()
+      safe.call('plugins.ui:gitsigns', function()
+        require('gitsigns').setup({})
+      end)
+    end
+
+    if pcall(require, 'gitsigns') then
+      setup_gitsigns()
+    else
+      vim.api.nvim_create_autocmd('BufReadPost', {
+        once = true,
+        callback = setup_gitsigns,
+        desc = 'Setup gitsigns après son chargement',
+      })
+    end
 
     -- Snacks
     safe.call('plugins.ui:snacks', function()
