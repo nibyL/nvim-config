@@ -182,16 +182,6 @@ local function check_lsp_servers()
       )
     )
   end
-  if #missing > 0 then
-    vim.health.info(
-      string.format(
-        '%d serveur(s) activé(s) mais absent(s) du PATH : %s\n'
-          .. '  → Désactivez-les dans lsp/registry.lua ou installez-les.',
-        #missing,
-        table.concat(missing, ', ')
-      )
-    )
-  end
 
   -- NOUVEAU : Affiche les serveurs ignorés proprement
   local skipped = vim.g._lsp_skipped or {}
