@@ -232,6 +232,31 @@ local function check_environment()
   end
 end
 
+
+-- ----------------------------------------------------------------------------
+-- SECTION : BLINK STATE
+-- ----------------------------------------------------------------------------
+
+local function check_blink_state()
+  vim.health.start('Blink.cmp state')
+  local state = vim.g._blink_state
+  local reason = vim.g._lsp_init_reason
+
+  if state == 'ready' or reason == 'blink-already-loaded' or reason == 'blink-event' then
+    vim.health.ok('blink.cmp chargé, LSP avec capabilities complètes')
+  elseif state == 'timeout' or reason == 'timeout-no-blink' then
+    vim.health.warn(
+      'blink.cmp absent après 2s — LSP dégradé (capabilities par défaut).\n'
+        .. '  → Vérifier :TSInstall ou l\'installation de blink.cmp'
+    )
+  elseif state == 'pending' then
+    vim.health.info('blink.cmp en attente de chargement (état transitoire)')
+  else
+    vim.health.info('blink.cmp : état inconnu (config non chargée ?)')
+  end
+end
+
+
 -- ----------------------------------------------------------------------------
 -- MAIN CHECK
 -- ----------------------------------------------------------------------------
@@ -242,6 +267,7 @@ function M.check()
   check_environment()
   check_version_guard()
   check_failed_modules()
+  check_blink_state()
   check_lockfile()
   check_lazy_loading()
 

@@ -142,29 +142,31 @@ end
 if pcall(require, 'blink.cmp') then
   try_init('blink-already-loaded')
 else
-  -- On attend l'événement de blink
+  -- État explicite consultable par health.lua
+  vim.g._blink_state = 'pending'
+
   local ev_id = vim.api.nvim_create_autocmd('User', {
     pattern = 'BlinkCmpLoaded',
     once = true,
     callback = function()
+      vim.g._blink_state = 'ready'
       try_init('blink-event')
     end,
   })
 
-  -- Fallback de sécurité : si blink ne se charge pas, on l'initialise après 2000ms.
+  -- Fallback borné : on attend max 2s AVEC condition de sortie explicite
   vim.defer_fn(function()
     if done then
       return
     end
-    -- On annule l'autocmd pour ne pas l'avoir en mémoire
     pcall(vim.api.nvim_del_autocmd, ev_id)
+    vim.g._blink_state = 'timeout'
     try_init('timeout-no-blink')
 
-    -- Message informatif (pas une erreur)
     if #vim.api.nvim_list_uis() > 0 then
       vim.notify(
-        'LSP initialisé avec les capacités par défaut (blink.cmp chargé après 2s).',
-        vim.log.levels.INFO,
+        'LSP initialisé avec capacités par défaut (blink.cmp absent après 2s).',
+        vim.log.levels.WARN,
         { title = 'LSP' }
       )
     end
