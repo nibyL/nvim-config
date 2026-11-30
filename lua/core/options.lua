@@ -11,7 +11,9 @@ local safe = require('utils.safe')
 safe.call('core.options:env.setup', function()
   env.setup()
 end)
-env.ensure_snacks_dir() -- Fix bug snacks lazygit
+safe.call('core.options:snacks_dir', function()
+  env.ensure_snacks_dir()
+end)
 -- ----------------------------------------------------------------------------
 -- LEADER KEY (Doit être défini AVANT les plugins)
 -- ----------------------------------------------------------------------------
