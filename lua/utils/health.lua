@@ -24,7 +24,7 @@ local function check_executable(name, required, hint, candidates)
 
   local msg = found
       and ('`' .. name .. '` found' .. (path and path ~= name and (' (' .. path .. ')') or ''))
-    or ('`' .. name .. '` not found')
+      or ('`' .. name .. '` not found')
 
   if hint and not found then
     msg = msg .. '\n  → ' .. hint
@@ -176,7 +176,7 @@ local function check_lsp_servers()
     vim.health.info(
       string.format(
         '%d serveur(s) activé(s) mais absent(s) du PATH : %s\n'
-          .. '  → Désactivez-les dans lsp/registry.lua ou installez-les.',
+        .. '  → Désactivez-les dans lsp/registry.lua ou installez-les.',
         #missing,
         table.concat(missing, ', ')
       )
@@ -186,7 +186,7 @@ local function check_lsp_servers()
     vim.health.info(
       string.format(
         '%d serveur(s) activé(s) mais absent(s) du PATH : %s\n'
-          .. '  → Désactivez-les dans lsp/registry.lua ou installez-les.',
+        .. '  → Désactivez-les dans lsp/registry.lua ou installez-les.',
         #missing,
         table.concat(missing, ', ')
       )
@@ -269,12 +269,69 @@ local function check_blink_state()
   elseif state == 'timeout' or reason == 'timeout-no-blink' then
     vim.health.warn(
       'blink.cmp absent après 2s — LSP dégradé (capabilities par défaut).\n'
-        .. '  → Vérifier :TSInstall ou l\'installation de blink.cmp'
+      .. '  → Vérifier :TSInstall ou l\'installation de blink.cmp'
     )
   elseif state == 'pending' then
     vim.health.info('blink.cmp en attente de chargement (état transitoire)')
   else
     vim.health.info('blink.cmp : état inconnu (config non chargée ?)')
+  end
+end
+
+-- ----------------------------------------------------------------------------
+-- SECTION : RUNTIME DEGRADATION
+-- ----------------------------------------------------------------------------
+
+local function check_runtime_degradation()
+  vim.health.start('Runtime degradation')
+
+  -- 1. Blink timeout (déjà couvert par check_blink_state, mais on résume ici)
+  if vim.g._blink_state == 'timeout' then
+    vim.health.warn('blink.cmp : chargé après timeout 2s → complétion dégradée')
+  end
+
+  -- 2. Autopairs : setup potentiellement double
+  local autopairs_setup = package.loaded['nvim-autopairs'] ~= nil
+  local lazy_autopairs_pending = false
+  for _, ac in ipairs(vim.api.nvim_get_autocmds({ event = 'InsertEnter' })) do
+    if ac.desc and ac.desc:match('autopairs') then
+      lazy_autopairs_pending = true
+      break
+    end
+  end
+  if autopairs_setup and lazy_autopairs_pending then
+    vim.health.warn(
+      'autopairs : setup déjà fait ET autocmd InsertEnter encore en attente\n'
+        .. '  → Risque de double setup (plugins/ui.lua + plugins/init.lua)'
+    )
+  elseif autopairs_setup then
+    vim.health.ok('autopairs : setup unique')
+  else
+    vim.health.info('autopairs : pas encore chargé')
+  end
+
+  -- 3. TMP global réécrit (effet de bord)
+  if vim.env.TMP and vim.env.TMP:find('NvimTemp', 1, true) then
+    vim.health.info('TMP réécrit globalement vers ' .. vim.env.TMP .. ' (attendu, voir env.setup_tempdir)')
+  end
+
+  -- 4. LSP skipped (déjà couvert, mais on résume)
+  local skipped = vim.g._lsp_skipped or {}
+  if #skipped > 0 then
+    vim.health.info('LSP non activés (binaire absent) : ' .. table.concat(skipped, ', '))
+  end
+
+  -- 5. Failures setup non vides
+  local ok, safe = pcall(require, 'utils.safe')
+  if ok then
+    local failures = safe.get_setup_failures()
+    if next(failures) ~= nil then
+      for name, info in pairs(failures) do
+        vim.health.error(('Setup failure : %s\n  → %s'):format(name, info.error))
+      end
+    else
+      vim.health.ok('Aucun setup failure enregistré')
+    end
   end
 end
 
@@ -292,6 +349,7 @@ function M.check()
   check_blink_state()
   check_lockfile()
   check_lazy_loading()
+  check_runtime_degradation()
 
   -- === REQUIRED EXECUTABLES ===
   vim.health.start('Required executables')
