@@ -18,7 +18,7 @@ fmt:
 
 lint:
 	@echo Linting Lua files...
-	luacheck init.lua lua/core lua/plugins lua/lsp lua/tools lua/utils lua/monprofil tests/autocmds_spec.lua tests/env_spec.lua tests/keymaps_spec.lua tests/minimal_init.lua tests/safe_spec.lua
+	luacheck init.lua lua/core lua/plugins lua/lsp lua/tools lua/utils lua/monprofil tests/autocmds_spec.lua tests/env_spec.lua tests/keymaps_spec.lua tests/minimal_init.lua tests/safe_spec.lua tests/safe_fatal_spec.lua
 	@echo Done.
 
 check: fmt lint
