@@ -27,15 +27,18 @@ jobs:
           sudo apt-get install -y lua5.1 luarocks
           sudo luarocks install luacheck
 
+      # Même périmètre que `make lint` : tout le code et tous les tests.
       - name: Lint
-        run: luacheck init.lua lua/core lua/plugins lua/lsp lua/tools lua/utils lua/monprofil tests/autocmds_spec.lua tests/env_spec.lua tests/keymaps_spec.lua tests/minimal_init.lua tests/safe_spec.lua
+        run: luacheck init.lua lua tests
 
   test:
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        neovim: [nightly, v0.11.4]
+        # La config exige Neovim >= 0.12 (garde de version dans init.lua).
+        # `stable` doit donc résoudre vers 0.12 ou plus.
+        neovim: [stable, nightly]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -45,6 +48,10 @@ jobs:
         with:
           neovim: true
           version: ${{ matrix.neovim }}
+
+      - name: Show Neovim version
+        shell: bash
+        run: nvim --version | head -n 3
 
       - name: Install plenary
         shell: bash
@@ -60,25 +67,23 @@ jobs:
           nvim --headless -u tests/minimal_init.lua \
             -c "PlenaryBustedDirectory tests/ {minimal_init = 'tests/minimal_init.lua'}"
 
+      # Boucle explicite sur Windows (PlenaryBustedDirectory y est peu fiable).
+      # La liste est dérivée du dossier : un nouveau *_spec.lua est exécuté
+      # automatiquement, sans modifier ce fichier.
       - name: Run tests (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $test_files = @(
-            "tests/autocmds_spec.lua",
-            "tests/env_spec.lua",
-            "tests/keymaps_spec.lua",
-            "tests/safe_spec.lua",
-            "tests/safe_fatal_spec.lua",
-            "tests/compiler_spec.lua",
-            "tests/autosave_spec.lua",
-            "tests/statusline_spec.lua"
-          )
-          foreach ($file in $test_files) {
+          $failed = $false
+          foreach ($spec in (Get-ChildItem -Path tests -Filter '*_spec.lua' | Sort-Object Name)) {
+            $file = "tests/$($spec.Name)"
             Write-Host "Running $file..."
             nvim --headless -u tests/minimal_init.lua -c "PlenaryBustedFile $file" -c "qa!"
             if ($LASTEXITCODE -ne 0) {
-              Write-Error "Test failed: $file"
-              exit 1
+              Write-Host "::error::Test failed: $file"
+              $failed = $true
             }
+          }
+          if ($failed) {
+            exit 1
           }

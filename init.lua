@@ -50,10 +50,10 @@ vim.loader.enable()
 vim.g.debug_mode = vim.env.NVIM_DEBUG == '1'
 
 -- ----------------------------------------------------------------------------
--- MODULES UTILITAIRES (requis avant tout le reste)
+-- MODULE UTILITAIRE (requis avant tout le reste)
 -- ----------------------------------------------------------------------------
--- Ces deux modules sont volontairement chargés hors de safe.require :
--- s'ils échouent, on ne peut plus rien tracer. C'est le point de rupture.
+-- utils.safe est volontairement chargé hors de safe.require :
+-- s'il échoue, on ne peut plus rien tracer. C'est le point de rupture.
 -- ----------------------------------------------------------------------------
 local ok_safe, safe = pcall(require, 'utils.safe')
 if not ok_safe then
@@ -67,11 +67,11 @@ end
 -- ----------------------------------------------------------------------------
 -- DÉCLARATION DES MODULES PAR CRITICITÉ
 -- ----------------------------------------------------------------------------
--- Niveau 1 — CORE (required)     : sans eux, la config est inutilisable
--- Niveau 2 — PLUGINS (optional)  : sans eux, Neovim reste utilisable
--- Niveau 3 — LSP (required)      : dépend de blink pour les capabilities,
---                                  mais doit démarrer même si blink échoue
--- Niveau 4 — TOOLS (optional)    : confort, non bloquant
+-- Niveau 1 — CORE (fatal)      : sans eux, la config est inutilisable
+-- Niveau 2 — PLUGINS (warn)    : échec enregistré, Neovim démarre en mode dégradé
+-- Niveau 3 — LSP (fatal)       : utilise les capabilities de blink si dispo,
+--                                sinon repli borné à 2s (voir lsp/init.lua)
+-- Niveau 4 — TOOLS (optional)  : confort, non bloquant
 -- ----------------------------------------------------------------------------
 
 local CORE_MODULES = {
@@ -100,8 +100,9 @@ local TOOL_MODULES = {
 -- ----------------------------------------------------------------------------
 -- CHARGEMENT
 -- ----------------------------------------------------------------------------
--- safe.require enregistre chaque échec dans vim.g._failed_modules pour
--- que utils.health puisse les remonter dans :checkhealth monprofil.
+-- safe.require / safe.call enregistrent chaque échec dans les registres
+-- module-level de utils.safe. utils.health les remonte dans
+-- :checkhealth monprofil via get_failures() / get_setup_failures().
 -- ----------------------------------------------------------------------------
 
 for _, mod in ipairs(CORE_MODULES) do

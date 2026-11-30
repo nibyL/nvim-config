@@ -27,9 +27,20 @@ If any of these fails, Neovim **refuses to start** and writes the error to `stdp
 If any fails, Neovim starts with a warning and records the error in `:checkhealth monprofil`.
 
 ### Tier 3 — LSP (required, fatal)
-- `lsp` — LSP configuration (requires blink.cmp)
+- `lsp` — LSP configuration
 
-If this fails, Neovim refuses to start.
+If this module fails to load, Neovim refuses to start.
+
+At runtime it behaves as follows:
+- It uses the `blink.cmp` capabilities when available. If `blink.cmp` is not loaded
+  within 2 s, it falls back to the default capabilities (state exposed in
+  `vim.g._blink_state`, visible in `:checkhealth monprofil`).
+- Servers come from `lsp/registry.lua`. A server whose binary is not found is
+  **skipped** (listed in `:checkhealth monprofil`).
+- Per-server overrides live in `lua/lsp/<name>.lua` and are **optional**
+  (`lsp/overrides.lua`): a server without an override file uses its default
+  configuration, which is not an error. Only an override that exists but fails
+  to load is recorded as a setup failure.
 
 ### Tier 4 — Tools (optional)
 - `tools.autosave` — Autosave after inactivity
@@ -63,16 +74,18 @@ If any fails, Neovim starts without that feature.
 - **`warn`**: if the module fails, an error is logged and recorded, but Neovim continues.
 - **`optional`**: if the module fails, a warning is logged and Neovim continues.
 
-**Default** is `warn`. A required module must be explicitely marked `fatal`.
+**Default** is `warn`. A required module must be explicitly marked `fatal`.
 
----
+`safe.call(name, fn)` isolates a setup function: an error is recorded in the
+setup-failures registry instead of propagating.
 
-### Exceptions connues
+### Known exceptions
 
-Aucune. Les appels `env.ensure_snacks_dir()` et `vim.pack.add()` qui contournaient
-le wrapper ont été corrigés (voir `core/options.lua` et `plugins/init.lua`).
-Le health check `:checkhealth monprofil` vérifie l'absence de setup_failures
-et signale les modules non chargés.
+None. The calls to `env.ensure_snacks_dir()` and `vim.pack.add()` that used to
+bypass the wrapper have been fixed (see `core/options.lua` and `plugins/init.lua`).
+The health check `:checkhealth monprofil` verifies that there are no setup
+failures and reports modules that were not loaded.
+
 ---
 
 ## Environment portability
@@ -138,7 +151,17 @@ The test suite (`tests/`) uses **plenary.nvim**:
 - `autocmds_spec.lua` — 3 autocmd tests, 7 option tests, 5 utils tests
 - `env_spec.lua` — 4 environment detection tests
 - `safe_spec.lua` — 8 module loading tests
+- `safe_fatal_spec.lua` — 1 subprocess test of the `fatal` contract (`cq` + `startup.log`)
+- `compiler_spec.lua` — 4 compiler tests
+- `autosave_spec.lua` — 4 autosave tests
+- `statusline_spec.lua` — 5 statusline tests
+- `lsp_overrides_spec.lua` — 7 LSP registry and override tests
 
-**Total: 40 tests.** CI runs them on Ubuntu, Windows, and macOS (Neovim nightly and v0.11.4).
+**Total: 61 tests.** CI runs them on Ubuntu, Windows, and macOS, on Neovim
+`stable` (must be 0.12 or later) and `nightly`.
 
-Run with `make test`.
+Run with `make test`. `make fmt-check` and `make lint` reproduce the CI lint job.
+
+**Not covered by the suite:** the real `init.lua` startup path, `plugins/*`, and
+`lsp/init.lua` (they need plugins and network). Check them manually with
+`:checkhealth monprofil` after a change.

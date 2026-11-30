@@ -83,7 +83,7 @@ lua/
 ├── utils/          Reusable helpers (env, notify, safe, health)
 └── monprofil/      Health check entry point
 
-tests/              Plenary test suite (40 tests)
+tests/              Plenary test suite (61 tests)
 docs/               Additional documentation
 ```
 
@@ -114,11 +114,12 @@ For the full list, see [docs/keymaps.md](docs/keymaps.md).
 ## Development
 
 ```powershell
-make help    # Show available targets
-make fmt     # Format Lua files with stylua
-make lint    # Lint Lua files with luacheck
-make test    # Run plenary test suite
-make check   # Run fmt + lint
+make help       # Show available targets
+make fmt        # Format Lua files with stylua
+make fmt-check  # Check formatting without writing (same as CI)
+make lint       # Lint Lua files with luacheck
+make test       # Run plenary test suite
+make check      # Run fmt + lint
 ```
 
 ### Test suite
@@ -129,9 +130,11 @@ The configuration ships with a **plenary test suite** verifying:
 - Options configured (7 tests)
 - Utils modules load (5 tests)
 - Environment detection (4 tests)
-- Safe module loader (8 tests)
+- Safe module loader (8 tests) and its `fatal` contract in a subprocess (1 test)
+- Compiler (4 tests), autosave (4 tests), statusline (5 tests)
+- LSP registry and optional overrides (7 tests)
 
-Total: **40 tests**. CI runs them on Ubuntu, Windows, and macOS (Neovim nightly and v0.11.4).
+Total: **61 tests**. CI runs them on Ubuntu, Windows, and macOS (Neovim `stable`, which must be 0.12 or later, and `nightly`).
 
 ---
 
