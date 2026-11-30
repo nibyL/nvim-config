@@ -106,6 +106,7 @@ local function init_lsp()
 
   -- Activation des serveurs depuis le registre centralisé
   local registry = require('lsp.registry')
+  local overrides = require('lsp.overrides')
   local safe = require('utils.safe')
   local env = require('utils.env')
 
@@ -118,12 +119,14 @@ local function init_lsp()
     if not env.find_executable(srv.bin) then
       table.insert(skipped, name)
     else
-      local ok, override = pcall(require, 'lsp.' .. name)
-      if ok and type(override) == 'table' then
+      -- Override optionnel (lua/lsp/<name>.lua) : son absence n'est PAS une
+      -- erreur ; seul un override présent mais cassé est enregistré comme échec.
+      local override, err = overrides.load(name)
+      if override then
         vim.lsp.config(name, override)
-      elseif not ok then
+      elseif err then
         safe.call('lsp.config:' .. name, function()
-          error('Impossible de charger les overrides pour ' .. name .. ' : ' .. tostring(override))
+          error('Impossible de charger les overrides pour ' .. name .. ' : ' .. err)
         end)
       end
 
