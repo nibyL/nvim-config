@@ -69,7 +69,10 @@ jobs:
             "tests/env_spec.lua",
             "tests/keymaps_spec.lua",
             "tests/safe_spec.lua",
-            "tests/safe_fatal_spec.lua"
+            "tests/safe_fatal_spec.lua",
+            "tests/compiler_spec.lua",
+            "tests/autosave_spec.lua",
+            "tests/statusline_spec.lua"
           )
           foreach ($file in $test_files) {
             Write-Host "Running $file..."
