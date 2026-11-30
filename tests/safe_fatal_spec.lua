@@ -22,7 +22,7 @@ describe('safe.require fatal contract', function()
     local child_script = table.concat({
       "vim.opt.rtp:append('" .. vim.fn.getcwd() .. "')",
       "require('utils.safe').require('module.qui_nexiste_pas_12345', { mode = 'fatal' })",
-      "-- Si on arrive ici, le contrat a échoué",
+      '-- Si on arrive ici, le contrat a échoué',
       "vim.cmd('cq 99')",
     }, '\n')
 
@@ -33,8 +33,10 @@ describe('safe.require fatal contract', function()
     local cmd = {
       vim.v.progpath,
       '--headless',
-      '-u', 'NONE',
-      '-c', 'luafile ' .. vim.fn.fnameescape(tmp_script),
+      '-u',
+      'NONE',
+      '-c',
+      'luafile ' .. vim.fn.fnameescape(tmp_script),
     }
 
     local _ = vim.fn.system(cmd)

@@ -24,7 +24,7 @@ local function check_executable(name, required, hint, candidates)
 
   local msg = found
       and ('`' .. name .. '` found' .. (path and path ~= name and (' (' .. path .. ')') or ''))
-      or ('`' .. name .. '` not found')
+    or ('`' .. name .. '` not found')
 
   if hint and not found then
     msg = msg .. '\n  → ' .. hint
@@ -176,7 +176,7 @@ local function check_lsp_servers()
     vim.health.info(
       string.format(
         '%d serveur(s) activé(s) mais absent(s) du PATH : %s\n'
-        .. '  → Désactivez-les dans lsp/registry.lua ou installez-les.',
+          .. '  → Désactivez-les dans lsp/registry.lua ou installez-les.',
         #missing,
         table.concat(missing, ', ')
       )
@@ -186,7 +186,7 @@ local function check_lsp_servers()
     vim.health.info(
       string.format(
         '%d serveur(s) activé(s) mais absent(s) du PATH : %s\n'
-        .. '  → Désactivez-les dans lsp/registry.lua ou installez-les.',
+          .. '  → Désactivez-les dans lsp/registry.lua ou installez-les.',
         #missing,
         table.concat(missing, ', ')
       )
@@ -254,7 +254,6 @@ local function check_environment()
   end
 end
 
-
 -- ----------------------------------------------------------------------------
 -- SECTION : BLINK STATE
 -- ----------------------------------------------------------------------------
@@ -269,7 +268,7 @@ local function check_blink_state()
   elseif state == 'timeout' or reason == 'timeout-no-blink' then
     vim.health.warn(
       'blink.cmp absent après 2s — LSP dégradé (capabilities par défaut).\n'
-      .. '  → Vérifier :TSInstall ou l\'installation de blink.cmp'
+        .. "  → Vérifier :TSInstall ou l'installation de blink.cmp"
     )
   elseif state == 'pending' then
     vim.health.info('blink.cmp en attente de chargement (état transitoire)')
@@ -312,7 +311,9 @@ local function check_runtime_degradation()
 
   -- 3. TMP global réécrit (effet de bord)
   if vim.env.TMP and vim.env.TMP:find('NvimTemp', 1, true) then
-    vim.health.info('TMP réécrit globalement vers ' .. vim.env.TMP .. ' (attendu, voir env.setup_tempdir)')
+    vim.health.info(
+      'TMP réécrit globalement vers ' .. vim.env.TMP .. ' (attendu, voir env.setup_tempdir)'
+    )
   end
 
   -- 4. LSP skipped (déjà couvert, mais on résume)
@@ -334,7 +335,6 @@ local function check_runtime_degradation()
     end
   end
 end
-
 
 -- ----------------------------------------------------------------------------
 -- MAIN CHECK
