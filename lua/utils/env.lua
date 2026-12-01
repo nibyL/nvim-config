@@ -5,7 +5,8 @@
 -- l'environnement (TMP, CC, PATH, shell) de manière portable.
 --
 -- RÈGLE ABSOLUE : aucun autre fichier de la config ne doit contenir
--- de chemin OS-spécifique. Tout passe par env.*
+-- de chemin OS-spécifique ni de nom de shell codé en dur.
+-- Tout passe par env.* (get_shell, shell_kind, get_fd_excludes, ...).
 -- ============================================================================
 
 local M = {}
@@ -115,6 +116,7 @@ end
 -- COMMANDE D'OUVERTURE DE FICHIER
 -- ----------------------------------------------------------------------------
 --- Retourne la commande pour ouvrir un fichier dans l'application par défaut.
+--- (Préférer `vim.ui.open()` quand c'est possible ; conservé pour compatibilité.)
 --- @return string[]
 function M.get_explorer_cmd()
   if M.is_windows then
@@ -123,28 +125,6 @@ function M.get_explorer_cmd()
     return { 'open' }
   else
     return { 'xdg-open' }
-  end
-end
-
--- ----------------------------------------------------------------------------
--- COMMANDE SHELL WSL
--- ----------------------------------------------------------------------------
---- Retourne la commande shell pour compiler en C/C++/ASM.
---- Sous Windows : WSL si disponible, sinon bash natif (Git Bash, MSYS2).
---- Ailleurs : bash (ou $SHELL).
---- @return string[]
-function M.get_wsl_cmd()
-  if M.is_windows then
-    if vim.fn.executable('wsl.exe') == 1 then
-      return { 'wsl.exe', '-e', 'bash' }
-    end
-    -- Fallback : Git Bash / MSYS2 bash
-    if vim.fn.executable('bash') == 1 then
-      return { 'bash' }
-    end
-    return { 'cmd.exe' }
-  else
-    return { vim.env.SHELL or 'bash' }
   end
 end
 
@@ -193,18 +173,22 @@ end
 -- ----------------------------------------------------------------------------
 -- DOSSIER TEMPORAIRE PORTABLE
 -- ----------------------------------------------------------------------------
+--- Sous Windows, certains plugins cassent sur les chemins contenant des
+--- espaces (ex. `C:\Users\HP ELITE BOOK\AppData\Local\Temp`). On ne déplace
+--- donc le dossier temporaire QUE si le chemin courant contient un espace.
+--- Ailleurs (Linux/macOS), le dossier temporaire du système est conservé.
+--- @return string
 function M.setup_tempdir()
-  local base
-  if M.is_windows then
-    base = 'C:\\Temp\\NvimTemp'
-  else
-    base = '/tmp/nvim-' .. (vim.env.USER or 'user')
+  local current = vim.env.TEMP or vim.env.TMP or vim.env.TMPDIR or '/tmp'
+
+  if not M.is_windows or not current:find('%s') then
+    M.tempdir = current
+    return current
   end
 
-  local nvim_dir = base .. (M.is_windows and '\\nvim' or '/nvim')
-
+  local base = 'C:\\Temp\\NvimTemp'
   vim.fn.mkdir(base, 'p')
-  vim.fn.mkdir(nvim_dir, 'p')
+  vim.fn.mkdir(base .. '\\nvim', 'p')
 
   vim.env.TMP = base
   vim.env.TEMP = base
@@ -246,6 +230,18 @@ end
 -- ----------------------------------------------------------------------------
 -- PATH ADDITIONNEL (Chocolatey, Scoop, Homebrew, WinGet)
 -- ----------------------------------------------------------------------------
+local function path_contains(dir)
+  local sep = M.is_windows and ';' or ':'
+  local wanted = M.is_windows and dir:lower() or dir
+  for _, entry in ipairs(vim.split(vim.env.PATH or '', sep, { plain = true })) do
+    local candidate = M.is_windows and entry:lower() or entry
+    if candidate == wanted then
+      return true
+    end
+  end
+  return false
+end
+
 function M.setup_path()
   local extras = {}
 
@@ -266,8 +262,9 @@ function M.setup_path()
 
   local sep = M.is_windows and ';' or ':'
   for _, path in ipairs(extras) do
-    if vim.fn.isdirectory(path) == 1 then
-      vim.env.PATH = path .. sep .. vim.env.PATH
+    -- Évite les doublons (ex. si le dossier est déjà dans le PATH système)
+    if vim.fn.isdirectory(path) == 1 and not path_contains(path) then
+      vim.env.PATH = path .. sep .. (vim.env.PATH or '')
     end
   end
 end
@@ -303,6 +300,28 @@ function M.setup_shell()
   end
 end
 
+--- Shell utilisé pour les terminaux intégrés (toujours `vim.o.shell`, qui est
+--- configuré par setup_shell). Centralisé ici pour qu'aucun autre fichier
+--- n'ait à coder `pwsh` en dur.
+--- @return string
+function M.get_shell()
+  return vim.o.shell
+end
+
+--- Famille de syntaxe d'un shell : 'pwsh', 'cmd' ou 'posix'.
+--- @param shell? string  défaut : vim.o.shell
+--- @return 'pwsh'|'cmd'|'posix'
+function M.shell_kind(shell)
+  local path = (shell or vim.o.shell or ''):gsub('\\', '/')
+  local name = path:match('([^/]*)$'):lower():gsub('%.exe$', '')
+  if name == 'pwsh' or name == 'powershell' then
+    return 'pwsh'
+  elseif name == 'cmd' then
+    return 'cmd'
+  end
+  return 'posix'
+end
+
 -- ----------------------------------------------------------------------------
 -- RACINES DISQUE (pour pickers sur C:/, D:/, etc.)
 -- ----------------------------------------------------------------------------
@@ -318,6 +337,35 @@ function M.get_disk_roots()
   return vim.tbl_filter(function(p)
     return vim.fn.isdirectory(p) == 1
   end, candidates)
+end
+
+--- Motifs à exclure lors d'une recherche `fd` sur des racines disque entières.
+--- @return string[]
+function M.get_fd_excludes()
+  local excludes = { '.git', 'node_modules' }
+
+  if M.is_windows then
+    vim.list_extend(excludes, {
+      'AppData',
+      'Windows',
+      'Program Files',
+      'Program Files (x86)',
+      '$Recycle.Bin',
+      'System Volume Information',
+      'DumpStack.log',
+      'pagefile.sys',
+      'hiberfil.sys',
+      'swapfile.sys',
+    })
+  elseif M.is_macos then
+    vim.list_extend(excludes, { '/System', '/Library', '/private', '.Trash' })
+  else
+    -- Motifs ancrés à la racine de la recherche : n'excluent pas un dossier
+    -- utilisateur qui s'appellerait « sys » ou « dev ».
+    vim.list_extend(excludes, { '/proc', '/sys', '/dev', '/run', '/snap', 'lost+found' })
+  end
+
+  return excludes
 end
 
 -- ----------------------------------------------------------------------------
