@@ -272,13 +272,27 @@ end
 -- ----------------------------------------------------------------------------
 -- SHELL
 -- ----------------------------------------------------------------------------
+--- PowerShell 7+ / Preview. Les alias MSIX du Store (WindowsApps, ex. PowerShell
+--- Preview) échappent à executable() : on interroge alors where.exe.
+local function find_windows_pwsh()
+  local pwsh = M.find_executable('pwsh', {
+    'C:/Program Files/PowerShell/7/pwsh.exe',
+    vim.fn.expand('$LOCALAPPDATA') .. '\\Microsoft\\WindowsApps\\pwsh.exe',
+  })
+  if pwsh then
+    return pwsh
+  end
+
+  vim.fn.system({ 'where.exe', 'pwsh' })
+  if vim.v.shell_error == 0 then
+    return 'pwsh'
+  end
+  return nil
+end
+
 function M.setup_shell()
   if M.is_windows then
-    -- Détection de PowerShell 7 (pwsh)
-    local pwsh = M.find_executable('pwsh', {
-      'C:/Program Files/PowerShell/7/pwsh.exe',
-      vim.fn.expand('$LOCALAPPDATA') .. '\\Microsoft\\WindowsApps\\pwsh.exe',
-    })
+    local pwsh = find_windows_pwsh()
 
     if pwsh then
       vim.o.shell = pwsh
