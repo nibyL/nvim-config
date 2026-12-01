@@ -84,7 +84,7 @@ Leader key: **`<Space>`**
 | `<F5>` | n | Compile & Run current file |
 | `<F6>` | n | Compile only |
 
-Supported: `.c`, `.cpp`, `.asm`, `.py` (automatic native/WSL detection; the command matches the terminal's shell: PowerShell, cmd.exe or POSIX).
+Supported: .c, .cpp, .asm, .py, .java (Maven, Gradle or plain javac, detected from the project). (automatic native/WSL detection; the command matches the terminal's shell: PowerShell, cmd.exe or POSIX).
 For Python, `<F6>` only byte-compiles (`py_compile`).
 
 ---

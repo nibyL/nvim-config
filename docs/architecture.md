@@ -129,7 +129,7 @@ Behaviour:
   Programs run through `cmd.exe /c` on native Windows (to preserve interactivity).
 - **ASM**: `nasm -f elf64` + `ld` on Linux or through WSL; assemble-only with native `nasm` on Windows.
 - **Python**: `python3`/`python`. F5 runs the script, F6 only byte-compiles it.
-
+- **Java**: nearest build file wins: pom.xml → Maven (mvnw/mvn, exec:java), build.gradle(.kts) → Gradle (gradlew/gradle), otherwise javac with the source root deduced from the package line (out/ or bin/). A class without main is only compiled.
 ---
 
 ## Design decisions

@@ -1,5 +1,5 @@
 -- ============================================================================
--- COMPILATION / EXÉCUTION (Natif Windows, WSL, Linux/macOS, ou Python)
+-- COMPILATION / EXÉCUTION (C, C++, ASM, Python, Java ; natif, WSL, Linux/macOS)
 -- ============================================================================
 -- Deux fonctions PURES (sans effet de bord, testables) :
 --   M.plan(file, ctx)                  → quoi compiler/exécuter, et où
@@ -22,6 +22,19 @@ local function default_ctx()
     shell_kind = env.shell_kind(),
     has = function(bin)
       return vim.fn.executable(bin) == 1
+    end,
+    is_file = function(path)
+      return vim.fn.filereadable(path) == 1
+    end,
+    is_dir = function(path)
+      return vim.fn.isdirectory(path) == 1
+    end,
+    read_lines = function(path)
+      local ok, lines = pcall(vim.fn.readfile, path)
+      return ok and lines or {}
+    end,
+    list_java = function(dir)
+      return vim.fn.glob(dir .. '/*.java', false, true)
     end,
   }
 end
@@ -90,6 +103,238 @@ local function find_c_compiler(ctx, cpp)
 end
 
 -- ==========================================================================
+-- JAVA : détection automatique de la structure du projet
+-- ==========================================================================
+-- Ordre de priorité (le dossier le plus proche du fichier gagne) :
+--   1. pom.xml                  → Maven   (mvnw si présent, sinon mvn)
+--   2. build.gradle[.kts] / settings.gradle[.kts] → Gradle (gradlew sinon gradle)
+--   3. sinon                    → javac « standard », racine des sources
+--      déduite de la ligne `package` (src/, Eclipse bin/, IntelliJ out/…)
+-- ==========================================================================
+
+local BUILD_FILES = {
+  'pom.xml',
+  'build.gradle',
+  'build.gradle.kts',
+  'settings.gradle',
+  'settings.gradle.kts',
+}
+
+--- Dossiers « de sources » usuels : la sortie est alors un dossier frère.
+local SOURCE_DIRS = { src = true, source = true, sources = true, java = true }
+
+local function path_sep(path)
+  return path:find('\\', 1, true) and '\\' or '/'
+end
+
+local function join(dir, name)
+  local last = dir:sub(-1)
+  if last == '/' or last == '\\' then
+    return dir .. name
+  end
+  return dir .. path_sep(dir) .. name
+end
+
+local function dirname(path)
+  local up = path:match('^(.*)[/\\][^/\\]*$')
+  if up == nil then
+    return nil
+  end
+  if up == '' then
+    return '/'
+  end
+  return up
+end
+
+local function basename(path)
+  return path:match('([^/\\]*)$')
+end
+
+--- Remonte l'arborescence à la recherche du premier dossier contenant un des `names`.
+local function find_up(dir, names, ctx)
+  local current = dir
+  for _ = 1, 20 do
+    for _, name in ipairs(names) do
+      if ctx.is_file(join(current, name)) then
+        return current, name
+      end
+    end
+    local up = dirname(current)
+    if up == nil or up == current then
+      break
+    end
+    current = up
+  end
+  return nil, nil
+end
+
+--- Extrait `package` et la présence d'une méthode main d'un source Java.
+local function parse_java(lines)
+  local pkg, has_main
+  for index, line in ipairs(lines) do
+    if index == 1 then
+      line = line:gsub('^\239\187\191', '') -- BOM UTF-8
+    end
+    if not pkg then
+      pkg = line:match('^%s*package%s+([%w_.]+)%s*;')
+    end
+    if line:find('static%s+void%s+main%s*%(') then
+      has_main = true
+    end
+  end
+  return pkg, has_main == true
+end
+
+--- @return CompilePlan|nil plan
+--- @return string|nil err
+local function plan_java(file, base, ctx)
+  local dir = dirname(file) or '.'
+  local class = basename(base)
+  local pkg, has_main = parse_java(ctx.read_lines(file))
+  local fqcn = pkg and (pkg .. '.' .. class) or class
+  local quote = ctx.is_windows and quote_win or quote_posix
+
+  local warn
+  if not has_main then
+    warn = 'Aucune méthode main dans ' .. class .. ' : compilation seule.'
+  end
+
+  --- Exécutable référencé par chemin (PowerShell exige l'opérateur d'appel &)
+  local function exe_ref(path)
+    if ctx.shell_kind == 'pwsh' then
+      return '& ' .. quote(path)
+    end
+    return quote(path)
+  end
+
+  --- Wrapper du projet (mvnw / gradlew) en priorité, sinon la commande globale
+  local function build_tool(root, wrapper, command)
+    local wrapper_path = join(root, wrapper)
+    if ctx.is_file(wrapper_path) then
+      return exe_ref(wrapper_path)
+    end
+    if ctx.has(command) then
+      return command
+    end
+    return nil
+  end
+
+  local root, marker = find_up(dir, BUILD_FILES, ctx)
+
+  -- --- Maven ----------------------------------------------------------------
+  if marker == 'pom.xml' then
+    local tool = build_tool(root, ctx.is_windows and 'mvnw.cmd' or 'mvnw', 'mvn')
+    if not tool then
+      return nil, 'Maven introuvable (ni `mvnw` dans le projet, ni `mvn` dans le PATH).'
+    end
+    local pom = quote(join(root, 'pom.xml'))
+    local plan = {
+      title = 'Java (Maven)',
+      runner = 'native',
+      -- Un seul appel Maven : compile puis lance la classe (classpath complet)
+      check = string.format('%s -q -f %s compile', tool, pom),
+      warn = warn,
+    }
+    if has_main then
+      plan.run = string.format(
+        '%s -q -f %s compile exec:java %s',
+        tool,
+        pom,
+        quote('-Dexec.mainClass=' .. fqcn)
+      )
+    end
+    return plan
+  end
+
+  -- --- Gradle ---------------------------------------------------------------
+  if marker then
+    local tool = build_tool(root, ctx.is_windows and 'gradlew.bat' or 'gradlew', 'gradle')
+    if not tool then
+      return nil, 'Gradle introuvable (ni `gradlew` dans le projet, ni `gradle` dans le PATH).'
+    end
+    if has_main and not ctx.has('java') then
+      return nil, 'JDK introuvable (java).'
+    end
+    local classes = join(join(join(join(root, 'build'), 'classes'), 'java'), 'main')
+    local plan = {
+      title = 'Java (Gradle)',
+      runner = 'native',
+      compile = string.format('%s -q -p %s classes', tool, quote(root)),
+      warn = warn,
+    }
+    if has_main then
+      plan.run = string.format('java -cp %s %s', quote(classes), fqcn)
+    end
+    return plan
+  end
+
+  -- --- javac « standard » (sans outil de build) ------------------------------
+  if not ctx.has('javac') then
+    return nil, 'JDK introuvable (javac).'
+  end
+  if has_main and not ctx.has('java') then
+    return nil, 'JDK introuvable (java).'
+  end
+
+  -- Racine des sources = dossier du fichier moins le chemin du package
+  local srcroot = dir
+  local matched = true
+  if pkg then
+    local pkg_path = pkg:gsub('%.', '/')
+    local norm = dir:gsub('\\', '/')
+    if ctx.is_windows then
+      norm, pkg_path = norm:lower(), pkg_path:lower()
+    end
+    local tail = norm:sub(-#pkg_path)
+    local before = norm:sub(-#pkg_path - 1, -#pkg_path - 1)
+    if #dir > #pkg_path + 1 and tail == pkg_path and before == '/' then
+      srcroot = dir:sub(1, #dir - #pkg_path - 1)
+    else
+      matched = false
+    end
+  end
+
+  -- Sortie : bin/ (Eclipse) si présent, sinon out/ (IntelliJ), à la racine du projet
+  local outroot = srcroot
+  if SOURCE_DIRS[basename(srcroot):lower()] then
+    outroot = dirname(srcroot) or srcroot
+  end
+  local outdir = join(outroot, 'out')
+  if ctx.is_dir(join(outroot, 'bin')) then
+    outdir = join(outroot, 'bin')
+  end
+
+  local compile = 'javac -encoding UTF-8 -d ' .. quote(outdir)
+  if matched then
+    compile = compile .. ' -sourcepath ' .. quote(srcroot) .. ' ' .. quote(file)
+  else
+    -- Le package ne correspond pas au dossier : javac ne retrouverait pas les
+    -- classes voisines par -sourcepath, on compile donc tout le dossier.
+    local siblings = ctx.list_java(dir)
+    if #siblings == 0 then
+      siblings = { file }
+    end
+    for _, sibling in ipairs(siblings) do
+      compile = compile .. ' ' .. quote(sibling)
+    end
+    local note = 'Le package « ' .. pkg .. ' » ne correspond pas au dossier : '
+      .. 'tous les .java du dossier sont compilés.'
+    warn = warn and (note .. ' ' .. warn) or note
+  end
+
+  local plan = {
+    title = 'Java',
+    runner = 'native',
+    compile = compile,
+    warn = warn,
+  }
+  if has_main then
+    plan.run = string.format('java -cp %s %s', quote(outdir), fqcn)
+  end
+  return plan
+end
+
+-- ==========================================================================
 -- PLAN
 -- ==========================================================================
 
@@ -98,10 +343,11 @@ end
 --- @field runner 'native'|'wsl'   où les commandes s'exécutent
 --- @field compile? string         commande de compilation
 --- @field run? string             commande d'exécution
---- @field check? string           « compilation seule » quand il n'y a pas de compile (Python)
+--- @field check? string           « compilation seule » sans étape compile (Python, Maven)
+--- @field warn? string            avertissement à afficher avant l'exécution
 
 --- @param file string  chemin absolu du fichier source
---- @param ctx? table   { is_windows, is_macos, shell_kind, has }
+--- @param ctx? table   { is_windows, is_macos, shell_kind, has, is_file, is_dir, ... }
 --- @return CompilePlan|nil plan
 --- @return string|nil err
 function M.plan(file, ctx)
@@ -124,6 +370,11 @@ function M.plan(file, ctx)
       run = bin .. ' ' .. native_quote(file),
       check = bin .. ' -m py_compile ' .. native_quote(file),
     }
+  end
+
+  -- --- Java -----------------------------------------------------------------
+  if ext == 'java' then
+    return plan_java(file, base, ctx)
   end
 
   -- --- C / C++ --------------------------------------------------------------
@@ -224,7 +475,7 @@ end
 function M.compose(plan, run_after, kind)
   local compile = plan.compile
   local run = run_after and plan.run or nil
-  if not compile and not run_after then
+  if not compile and not run then
     compile = plan.check
   end
 
@@ -320,6 +571,10 @@ local function compile_and_run(run_after)
     return
   end
 
+  -- Sauvegarde du fichier courant uniquement (et non de tous les buffers).
+  -- Avant plan() : certains plans (Java) relisent le source sur disque.
+  vim.cmd('silent! update')
+
   local ctx = default_ctx()
   local plan, err = M.plan(file, ctx)
   if not plan then
@@ -327,8 +582,9 @@ local function compile_and_run(run_after)
     return
   end
 
-  -- Sauvegarde du fichier courant uniquement (et non de tous les buffers)
-  vim.cmd('silent! update')
+  if plan.warn then
+    vim.notify(plan.warn, vim.log.levels.WARN, { title = plan.title })
+  end
 
   vim.notify(
     (run_after and 'Exécution' or 'Compilation') .. ' de ' .. vim.fn.expand('%:t') .. '...',

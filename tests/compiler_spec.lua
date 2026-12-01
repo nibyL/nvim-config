@@ -167,4 +167,197 @@ describe('tools.compiler', function()
       assert.is_truthy(err:find('Compilateur', 1, true))
     end)
   end)
+
+
+  describe('Java', function()
+    --- Contexte factice avec « système de fichiers »
+    local function java_ctx(o)
+      local files, dirs = {}, {}
+      for _, f in ipairs(o.files or {}) do
+        files[f] = true
+      end
+      for _, d in ipairs(o.dirs or {}) do
+        dirs[d] = true
+      end
+      local ctx = make_ctx({ win = o.win, kind = o.kind, bins = o.bins })
+      ctx.is_file = function(path)
+        return files[path] == true
+      end
+      ctx.is_dir = function(path)
+        return dirs[path] == true
+      end
+      ctx.read_lines = function()
+        return o.source
+      end
+      ctx.list_java = function()
+        return o.siblings or {}
+      end
+      return ctx
+    end
+
+    local function program(pkg, class)
+      local lines = {}
+      if pkg then
+        table.insert(lines, 'package ' .. pkg .. ';')
+      end
+      table.insert(lines, 'public class ' .. class .. ' {')
+      table.insert(lines, '  public static void main(String args[]) {')
+      table.insert(lines, '  }')
+      table.insert(lines, '}')
+      return lines
+    end
+
+    local JDK = { 'javac', 'java' }
+
+    it('plain: derives the source root from the package line (src/ layout)', function()
+      local ctx = java_ctx({ bins = JDK, source = program('metier', 'TestCompte') })
+      local plan = compiler.plan('/p/src/metier/TestCompte.java', ctx)
+      assert.are.equal('Java', plan.title)
+      assert.are.equal(
+        "javac -encoding UTF-8 -d '/p/out' -sourcepath '/p/src' '/p/src/metier/TestCompte.java'",
+        plan.compile
+      )
+      assert.are.equal("java -cp '/p/out' metier.TestCompte", plan.run)
+    end)
+
+    it('plain: uses bin/ when it exists (Eclipse layout)', function()
+      local ctx = java_ctx({ bins = JDK, dirs = { '/p/bin' }, source = program('a', 'M') })
+      local plan = compiler.plan('/p/src/a/M.java', ctx)
+      assert.is_true(contains(plan.compile, "-d '/p/bin'"))
+      assert.are.equal("java -cp '/p/bin' a.M", plan.run)
+    end)
+
+    it('plain: default package compiles from the file directory', function()
+      local ctx = java_ctx({ bins = JDK, source = program(nil, 'Main') })
+      local plan = compiler.plan('/w/Main.java', ctx)
+      assert.is_true(contains(plan.compile, "-sourcepath '/w' '/w/Main.java'"))
+      assert.are.equal("java -cp '/w/out' Main", plan.run)
+    end)
+
+    it('plain: package that does not match the folder compiles the whole folder', function()
+      local ctx = java_ctx({
+        bins = JDK,
+        source = program('metier', 'TestCompte'),
+        siblings = { '/w/Compte.java', '/w/TestCompte.java' },
+      })
+      local plan = compiler.plan('/w/TestCompte.java', ctx)
+      assert.is_true(contains(plan.compile, "'/w/Compte.java' '/w/TestCompte.java'"))
+      assert.is_false(contains(plan.compile, '-sourcepath'))
+      assert.are.equal("java -cp '/w/out' metier.TestCompte", plan.run)
+      assert.is_truthy(plan.warn)
+    end)
+
+    it('plain on Windows: quoting, backslashes and case-insensitive package match', function()
+      local ctx = java_ctx({
+        win = true,
+        kind = 'pwsh',
+        bins = JDK,
+        source = program('metier', 'T'),
+      })
+      local plan = compiler.plan('C:\\w\\src\\Metier\\T.java', ctx)
+      local expected = table.concat({
+        'javac -encoding UTF-8 -d "C:\\w\\out"',
+        '-sourcepath "C:\\w\\src"',
+        '"C:\\w\\src\\Metier\\T.java"',
+      }, ' ')
+      assert.are.equal(expected, plan.compile)
+      assert.are.equal('java -cp "C:\\w\\out" metier.T', plan.run)
+    end)
+
+    it('a class without main is only compiled (F5 never fails at runtime)', function()
+      local source = { 'package a;', 'public class Compte {', '}' }
+      local plan = compiler.plan('/p/src/a/Compte.java', java_ctx({ bins = JDK, source = source }))
+      assert.is_nil(plan.run)
+      assert.is_true(contains(plan.warn, 'main'))
+      assert.are.equal(
+        compiler.compose(plan, true, 'posix'),
+        compiler.compose(plan, false, 'posix')
+      )
+    end)
+
+    it('ignores a UTF-8 BOM before the package line', function()
+      local source = program('x', 'X')
+      source[1] = '\239\187\191' .. source[1]
+      local plan = compiler.plan('/p/src/x/X.java', java_ctx({ bins = JDK, source = source }))
+      assert.are.equal("java -cp '/p/out' x.X", plan.run)
+    end)
+
+    it('reports a missing JDK', function()
+      local ctx = java_ctx({ bins = {}, source = program(nil, 'Main') })
+      local plan, err = compiler.plan('/w/Main.java', ctx)
+      assert.is_nil(plan)
+      assert.is_true(contains(err, 'javac'))
+    end)
+
+    it('maven: finds pom.xml in a parent folder and runs exec:java in one call', function()
+      local ctx = java_ctx({
+        bins = { 'mvn' },
+        files = { '/m/pom.xml' },
+        source = program('app', 'Hello'),
+      })
+      local plan = compiler.plan('/m/src/main/java/app/Hello.java', ctx)
+      assert.are.equal('Java (Maven)', plan.title)
+      assert.are.equal(
+        "mvn -q -f '/m/pom.xml' compile exec:java '-Dexec.mainClass=app.Hello'",
+        plan.run
+      )
+      assert.are.equal("mvn -q -f '/m/pom.xml' compile", plan.check)
+      assert.is_true(contains(compiler.compose(plan, true, 'posix'), 'exec:java'))
+      assert.are.equal(
+        "mvn -q -f '/m/pom.xml' compile ; printf '\\n--- [Compilation terminée] ---\\n'",
+        compiler.compose(plan, false, 'posix')
+      )
+    end)
+
+    it('maven: prefers the project wrapper (mvnw) over the global mvn', function()
+      local ctx = java_ctx({
+        bins = { 'mvn' },
+        files = { '/m/pom.xml', '/m/mvnw' },
+        source = program(nil, 'App'),
+      })
+      local plan = compiler.plan('/m/App.java', ctx)
+      assert.are.equal("'/m/mvnw' -q", plan.check:sub(1, 12))
+    end)
+
+    it('maven on Windows/PowerShell: wrapper is called with the & operator', function()
+      local ctx = java_ctx({
+        win = true,
+        kind = 'pwsh',
+        files = { 'C:\\m\\pom.xml', 'C:\\m\\mvnw.cmd' },
+        source = program(nil, 'App'),
+      })
+      local plan = compiler.plan('C:\\m\\src\\App.java', ctx)
+      local prefix = '& "C:\\m\\mvnw.cmd" -q -f "C:\\m\\pom.xml" compile exec:java'
+      assert.are.equal(prefix, plan.run:sub(1, #prefix))
+      assert.is_true(contains(plan.run, '"-Dexec.mainClass=App"'))
+    end)
+
+    it('maven: reports a missing tool', function()
+      local ctx = java_ctx({ files = { '/m/pom.xml' }, source = program(nil, 'App') })
+      local plan, err = compiler.plan('/m/App.java', ctx)
+      assert.is_nil(plan)
+      assert.is_true(contains(err, 'Maven'))
+    end)
+
+    it('gradle: compiles with gradle and runs from build/classes/java/main', function()
+      local ctx = java_ctx({
+        bins = { 'gradle', 'java' },
+        files = { '/g/build.gradle.kts' },
+        source = program('app', 'Hello'),
+      })
+      local plan = compiler.plan('/g/src/main/java/app/Hello.java', ctx)
+      assert.are.equal('Java (Gradle)', plan.title)
+      assert.are.equal("gradle -q -p '/g' classes", plan.compile)
+      assert.are.equal("java -cp '/g/build/classes/java/main' app.Hello", plan.run)
+    end)
+
+    it('the nearest build file wins (pom.xml in a deeper module)', function()
+      local ctx = java_ctx({
+        bins = { 'mvn', 'gradle', 'java' },
+        files = { '/r/build.gradle', '/r/mod/pom.xml' },
+        source = program(nil, 'App'),
+      })
+      assert.are.equal('Java (Maven)', compiler.plan('/r/mod/src/App.java', ctx).title)
+    end)
+  end)
 end)

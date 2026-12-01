@@ -104,6 +104,7 @@ For more details, see [docs/architecture.md](docs/architecture.md).
   - *C/C++:* Native `gcc`/`g++` if available, fallback to WSL on Windows.
   - *ASM:* `nasm -f elf64` + `ld` on Linux or through WSL.
   - *Python:* `python3`/`python` (F6 only byte-compiles).
+  - *Java:* Maven / Gradle / plain javac, detected automatically.
   - The command syntax follows the terminal's shell (PowerShell, cmd.exe, POSIX).
 - **`s` / `S`** — Leap motion (fast navigation)
 - **`Alt+h/j/k/l`** — Window navigation (normal, insert, terminal)
