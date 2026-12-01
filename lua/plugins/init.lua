@@ -1,28 +1,32 @@
 -- ============================================================================
--- GESTION DES PLUGINS (Lazy Loading)
+-- INSTALLATION DES PLUGINS IMMÉDIATS (vim.pack)
+-- ============================================================================
+-- Ce fichier n'installe/charge que ce qui est nécessaire dès le démarrage.
+-- Les plugins chargés PARESSEUSEMENT sont déclarés à côté de leur
+-- configuration (plugins/ui.lua, plugins/diagnostics.lua) via core.on_demand,
+-- qui exécute leur `setup` juste après leur chargement.
+--
+-- blink.cmp est volontairement IMMÉDIAT : le LSP a besoin de ses capabilities
+-- dès l'activation des serveurs. Le charger sur BufReadPost n'apportait rien
+-- (le LSP attendait de toute façon) et créait une course au démarrage.
 -- ============================================================================
 
-local lazyload = require('core.on_demand')
 local safe = require('utils.safe')
 
--- Plugin natif de Neovim
-vim.cmd('packadd! nohlsearch')
+-- Plugin natif de Neovim (absent des versions plus anciennes : on tolère)
+pcall(vim.cmd, 'packadd! nohlsearch')
 
 -- ============================================================================
 -- FONCTION DE SÉCURISATION DE L'INSTALLATION
 -- ============================================================================
 local function pack_add_safe(plugins, label)
-  local ok, err = pcall(vim.pack.add, plugins, { confirm = false })
-  if not ok then
-    safe.call('plugins.init:' .. label, function()
-      error('Échec de l\'installation du groupe "' .. label .. '" : ' .. tostring(err))
-    end)
-  end
-  return ok
+  return safe.call('plugins.init:' .. label, function()
+    vim.pack.add(plugins, { confirm = false })
+  end)
 end
 
 -- ============================================================================
--- 1. CHARGEMENT IMMÉDIAT (Nécessaires pour l'UI de base)
+-- 1. UI DE BASE ET THÈMES
 -- ============================================================================
 pack_add_safe({
   'https://github.com/folke/snacks.nvim',
@@ -34,33 +38,19 @@ pack_add_safe({
 }, 'core_ui')
 
 -- ============================================================================
--- 2. CHARGEMENT PAR ÉVÉNEMENT
+-- 2. COMPLÉTION (immédiat : requis par le LSP)
 -- ============================================================================
-
--- Complétion : uniquement quand on tape du texte
-lazyload.on('BufReadPost', {
+pack_add_safe({
   'https://github.com/saghen/blink.lib',
   'https://github.com/saghen/blink.cmp',
-})
+}, 'completion')
 
--- Git : uniquement quand on ouvre un fichier (ou revient sur un buffer)
-lazyload.on('BufReadPost', {
-  'https://github.com/lewis6991/gitsigns.nvim',
-})
-
--- Diagnostics UI : uniquement quand un fichier est ouvert
-lazyload.on('BufEnter', {
-  'https://github.com/rachartier/tiny-inline-diagnostic.nvim',
-  'https://github.com/stevearc/quicker.nvim',
-})
-
--- Autopairs : uniquement en insertion
-lazyload.on('InsertEnter', {
-  'https://github.com/windwp/nvim-autopairs',
-})
-
--- Leap : on le laisse immédiat (ou on pourrait le mettre sur des touches)
-pack_add_safe({ 'https://codeberg.org/andyg/leap.nvim' }, 'leap')
-
--- LSP Config (nécessaire pour l'autocomplétion LSP)
+-- ============================================================================
+-- 3. LSP (configs par défaut des serveurs)
+-- ============================================================================
 pack_add_safe({ 'https://github.com/neovim/nvim-lspconfig' }, 'lspconfig')
+
+-- ============================================================================
+-- 4. LEAP (mappings s / S définis dans tools/leap.lua)
+-- ============================================================================
+pack_add_safe({ 'https://codeberg.org/andyg/leap.nvim' }, 'leap')

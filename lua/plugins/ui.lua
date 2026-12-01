@@ -1,90 +1,74 @@
 -- ============================================================================
--- UI & OUTILS (Deferred Setup)
+-- UI & OUTILS
+-- ============================================================================
+-- Retourne une fonction `setup` appelée par init.lua (via safe.call).
+--   - Snacks et le thème : configurés immédiatement (plugins déjà chargés).
+--   - gitsigns, quicker, autopairs : chargés par événement ; leur `setup`
+--     s'exécute juste après leur chargement (voir core/on_demand.lua).
 -- ============================================================================
 
+local lazyload = require('core.on_demand')
+local safe = require('utils.safe')
+
 return function()
-  vim.schedule(function()
-    local safe = require('utils.safe')
-
-    -- Autopairs (chargé à la demande par le lazy loader)
-    vim.api.nvim_create_autocmd('InsertEnter', {
-      once = true,
-      callback = function()
-        safe.call('plugins.ui:autopairs', function()
-          require('nvim-autopairs').setup({})
-        end)
-      end,
-      desc = 'Setup nvim-autopairs après son chargement',
+  -- --------------------------------------------------------------------------
+  -- Snacks
+  -- --------------------------------------------------------------------------
+  safe.call('plugins.ui:snacks', function()
+    require('snacks').setup({
+      -- Le shell par défaut est `vim.o.shell` (configuré par utils.env).
+      -- On ne remplace PAS la touche <Esc> : Snacks utilise « Esc Esc » pour
+      -- quitter le mode terminal, ce qui laisse un <Esc> simple aux
+      -- applications TUI (lazygit, fzf, vim imbriqué, ...).
+      terminal = {
+        enabled = true,
+      },
+      picker = {
+        enabled = true,
+        sources = {
+          files = { hidden = true, ignored = false },
+          grep = { hidden = true, ignored = false },
+          explorer = { hidden = true, ignored = true },
+        },
+      },
     })
-
-    -- Quicker
-    safe.call('plugins.ui:quicker', function()
-      require('quicker').setup({})
-    end)
-
-    -- Gitsigns : chargé à BufReadPost par core.on_demand. Sans fichier ouvert
-    -- (`nvim` seul), le plugin n'est pas encore sur le runtimepath : on attend
-    -- alors ce même événement. Cet autocmd est créé après celui de on_demand,
-    -- donc il s'exécute une fois le plugin chargé. Un vrai échec de chargement
-    -- reste enregistré par safe.call.
-    local function setup_gitsigns()
-      safe.call('plugins.ui:gitsigns', function()
-        require('gitsigns').setup({})
-      end)
-    end
-
-    if pcall(require, 'gitsigns') then
-      setup_gitsigns()
-    else
-      vim.api.nvim_create_autocmd('BufReadPost', {
-        once = true,
-        callback = setup_gitsigns,
-        desc = 'Setup gitsigns après son chargement',
-      })
-    end
-
-    -- Snacks
-    safe.call('plugins.ui:snacks', function()
-      require('snacks').setup({
-        terminal = {
-          enabled = true,
-          cmd = 'pwsh',
-          win = {
-            keys = {
-              term_normal = {
-                '<Esc>',
-                '<C-\\><C-n>',
-                mode = 't',
-                desc = 'Quitter le mode terminal',
-              },
-            },
-          },
-        },
-        picker = {
-          enabled = true,
-          hidden = true,
-          ignored = true,
-        },
-      })
-    end)
-
-    -- Thème persistant (dans son propre safe.call pour ne pas bloquer si ça échoue)
-    safe.call('plugins.ui:colorscheme', function()
-      local state_file = vim.fn.stdpath('data') .. '/theme_state'
-      local my_theme = 'dark2026'
-      local saved_theme = my_theme
-
-      if vim.fn.filereadable(state_file) == 1 then
-        local ok, lines = pcall(vim.fn.readfile, state_file)
-        if ok and lines and lines[1] and lines[1] ~= '' then
-          saved_theme = lines[1]
-        end
-      end
-
-      local ok_theme = pcall(vim.cmd.colorscheme, saved_theme)
-      if not ok_theme then
-        pcall(vim.cmd.colorscheme, 'habamax')
-      end
-    end)
   end)
+
+  -- --------------------------------------------------------------------------
+  -- Thème persistant (dans son propre safe.call : un échec ne bloque rien)
+  -- --------------------------------------------------------------------------
+  safe.call('plugins.ui:colorscheme', function()
+    require('utils.theme').apply()
+  end)
+
+  -- --------------------------------------------------------------------------
+  -- Git : à l'ouverture d'un fichier
+  -- --------------------------------------------------------------------------
+  lazyload.on('BufReadPost', { 'https://github.com/lewis6991/gitsigns.nvim' }, {
+    name = 'gitsigns',
+    setup = function()
+      require('gitsigns').setup({})
+    end,
+  })
+
+  -- --------------------------------------------------------------------------
+  -- Quickfix amélioré
+  -- --------------------------------------------------------------------------
+  lazyload.on('BufEnter', { 'https://github.com/stevearc/quicker.nvim' }, {
+    name = 'quicker',
+    replay = false,
+    setup = function()
+      require('quicker').setup({})
+    end,
+  })
+
+  -- --------------------------------------------------------------------------
+  -- Autopairs : uniquement en insertion (setup unique, dans le callback)
+  -- --------------------------------------------------------------------------
+  lazyload.on('InsertEnter', { 'https://github.com/windwp/nvim-autopairs' }, {
+    name = 'autopairs',
+    setup = function()
+      require('nvim-autopairs').setup({})
+    end,
+  })
 end

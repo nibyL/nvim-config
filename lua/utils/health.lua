@@ -101,6 +101,12 @@ local function check_failed_modules()
       vim.health.error(('%s\n  → %s'):format(name, info.error))
     end
   end
+
+  -- Log des erreurs fatales passées (écrit par safe.require en mode fatal)
+  local log = safe.startup_log_path()
+  if vim.fn.filereadable(log) == 1 then
+    vim.health.info('Des erreurs fatales de démarrage passées sont consignées dans : ' .. log)
+  end
 end
 
 -- ----------------------------------------------------------------------------
@@ -110,7 +116,6 @@ end
 local function check_lazy_loading()
   vim.health.start('Lazy Loading & Performance')
 
-  -- P1-3 : Remplacement de vim.v.startuptime (qui n'existe pas)
   local t = vim.g._config_load_ms
   if t then
     if t < 300 then
@@ -124,26 +129,35 @@ local function check_lazy_loading()
     vim.health.info('Temps de chargement : non mesuré')
   end
 
-  -- Déclencheurs lazy
-  local lazy_events = { 'BufReadPost', 'InsertEnter', 'BufEnter' }
-  local has_lazy_triggers = false
-  for _, event in ipairs(lazy_events) do
-    local autocmds = vim.api.nvim_get_autocmds({ event = event })
-    for _, ac in ipairs(autocmds) do
-      if ac.desc and ac.desc:match('lazyload') then
-        has_lazy_triggers = true
-        break
-      end
-    end
-    if has_lazy_triggers then
-      break
-    end
+  -- État réel des groupes paresseux (registre de core.on_demand)
+  local ok, on_demand = pcall(require, 'core.on_demand')
+  if not ok then
+    vim.health.error('core.on_demand introuvable')
+    return
   end
 
-  if has_lazy_triggers then
-    vim.health.ok('Lazy loading : déclencheurs actifs en attente')
-  else
-    vim.health.info('Lazy loading : aucun déclencheur en attente')
+  local groups = on_demand.status()
+  if #groups == 0 then
+    vim.health.info('Aucun groupe de chargement paresseux déclaré')
+    return
+  end
+
+  for _, g in ipairs(groups) do
+    local events = table.concat(g.events, ', ')
+    if g.state == 'loaded' then
+      vim.health.ok(('%s : chargé (%s)'):format(g.name, events))
+    elseif g.error then
+      vim.health.warn(
+        ('%s : en attente après échec (%d/3) — %s\n  → %s'):format(
+          g.name,
+          g.attempts,
+          events,
+          g.error
+        )
+      )
+    else
+      vim.health.info(('%s : en attente de %s'):format(g.name, events))
+    end
   end
 end
 
@@ -175,22 +189,10 @@ local function check_lsp_servers()
   if #missing > 0 then
     vim.health.info(
       string.format(
-        '%d serveur(s) activé(s) mais absent(s) du PATH : %s\n'
-          .. '  → Désactivez-les dans lsp/registry.lua ou installez-les.',
+        '%d serveur(s) du registre absent(s) du PATH (donc non activés) : %s\n'
+          .. '  → Installez-les, ou retirez-les de lsp/registry.lua.',
         #missing,
         table.concat(missing, ', ')
-      )
-    )
-  end
-
-  -- NOUVEAU : Affiche les serveurs ignorés proprement
-  local skipped = vim.g._lsp_skipped or {}
-  if #skipped > 0 then
-    vim.health.info(
-      string.format(
-        '%d serveur(s) désactivé(s) (binaire absent) : %s',
-        #skipped,
-        table.concat(skipped, ', ')
       )
     )
   end
@@ -233,7 +235,7 @@ local function check_environment()
   vim.health.start('Environment')
   vim.health.info('OS      : ' .. tostring(vim.uv.os_uname().sysname))
   vim.health.info('Neovim  : ' .. tostring(vim.version()))
-  vim.health.info('Shell   : ' .. vim.o.shell)
+  vim.health.info('Shell   : ' .. vim.o.shell .. ' (' .. env.shell_kind() .. ')')
   vim.health.info('Term    : ' .. (vim.env.TERM or 'unknown'))
   vim.health.info('Config  : ' .. vim.fn.stdpath('config'))
   vim.health.info('Data    : ' .. vim.fn.stdpath('data'))
@@ -245,25 +247,33 @@ local function check_environment()
 end
 
 -- ----------------------------------------------------------------------------
--- SECTION : BLINK STATE
+-- SECTION : COMPLÉTION & LSP
 -- ----------------------------------------------------------------------------
 
-local function check_blink_state()
-  vim.health.start('Blink.cmp state')
-  local state = vim.g._blink_state
-  local reason = vim.g._lsp_init_reason
+local function check_completion_state()
+  vim.health.start('Blink.cmp & capabilities LSP')
 
-  if state == 'ready' or reason == 'blink-already-loaded' or reason == 'blink-event' then
-    vim.health.ok('blink.cmp chargé, LSP avec capabilities complètes')
-  elseif state == 'timeout' or reason == 'timeout-no-blink' then
-    vim.health.warn(
-      'blink.cmp absent après 2s — LSP dégradé (capabilities par défaut).\n'
-        .. "  → Vérifier :TSInstall ou l'installation de blink.cmp"
+  if vim.g._blink_state == 'ready' then
+    vim.health.ok('blink.cmp chargé et configuré')
+  elseif vim.g._blink_state == 'missing' then
+    vim.health.error(
+      'blink.cmp introuvable — complétion indisponible.\n'
+        .. '  → Vérifier l’installation (vim.pack) et la connexion réseau'
     )
-  elseif state == 'pending' then
-    vim.health.info('blink.cmp en attente de chargement (état transitoire)')
   else
-    vim.health.info('blink.cmp : état inconnu (config non chargée ?)')
+    vim.health.info('blink.cmp : état inconnu (plugins/blink.lua non exécuté ?)')
+  end
+
+  local source = vim.g._lsp_caps_source
+  if source == 'blink' then
+    vim.health.ok('LSP initialisé avec les capabilities de blink.cmp')
+  elseif source == 'default' then
+    vim.health.warn(
+      'LSP initialisé avec les capabilities par défaut de Neovim (sans blink.cmp)\n'
+        .. '  → La complétion LSP sera dégradée (snippets, auto-imports…)'
+    )
+  else
+    vim.health.info('LSP : capabilities non déterminées (lsp/init.lua non exécuté ?)')
   end
 end
 
@@ -274,45 +284,25 @@ end
 local function check_runtime_degradation()
   vim.health.start('Runtime degradation')
 
-  -- 1. Blink timeout (déjà couvert par check_blink_state, mais on résume ici)
-  if vim.g._blink_state == 'timeout' then
-    vim.health.warn('blink.cmp : chargé après timeout 2s → complétion dégradée')
-  end
-
-  -- 2. Autopairs : setup potentiellement double
-  local autopairs_setup = package.loaded['nvim-autopairs'] ~= nil
-  local lazy_autopairs_pending = false
-  for _, ac in ipairs(vim.api.nvim_get_autocmds({ event = 'InsertEnter' })) do
-    if ac.desc and ac.desc:match('autopairs') then
-      lazy_autopairs_pending = true
-      break
-    end
-  end
-  if autopairs_setup and lazy_autopairs_pending then
-    vim.health.warn(
-      'autopairs : setup déjà fait ET autocmd InsertEnter encore en attente\n'
-        .. '  → Risque de double setup (plugins/ui.lua + plugins/init.lua)'
-    )
-  elseif autopairs_setup then
-    vim.health.ok('autopairs : setup unique')
-  else
-    vim.health.info('autopairs : pas encore chargé')
-  end
-
-  -- 3. TMP global réécrit (effet de bord)
-  if vim.env.TMP and vim.env.TMP:find('NvimTemp', 1, true) then
+  -- 1. Dossier temporaire relocalisé (effet de bord global, voir env.setup_tempdir)
+  if env.is_windows and vim.env.TMP and vim.env.TMP:find('NvimTemp', 1, true) then
     vim.health.info(
-      'TMP réécrit globalement vers ' .. vim.env.TMP .. ' (attendu, voir env.setup_tempdir)'
+      'TMP réécrit globalement vers ' .. vim.env.TMP .. ' (attendu : chemin d’origine avec espaces)'
     )
   end
 
-  -- 4. LSP skipped (déjà couvert, mais on résume)
+  -- 2. LSP ignorés (binaire absent)
   local skipped = vim.g._lsp_skipped or {}
   if #skipped > 0 then
     vim.health.info('LSP non activés (binaire absent) : ' .. table.concat(skipped, ', '))
   end
 
-  -- 5. Failures setup non vides
+  -- 3. Autosave
+  if vim.g.autosave_enabled == false then
+    vim.health.warn('Autosave désactivé (:AutosaveToggle pour le réactiver)')
+  end
+
+  -- 4. Failures setup non vides
   local ok, safe = pcall(require, 'utils.safe')
   if ok then
     local failures = safe.get_setup_failures()
@@ -336,7 +326,7 @@ function M.check()
   check_environment()
   check_version_guard()
   check_failed_modules()
-  check_blink_state()
+  check_completion_state()
   check_lockfile()
   check_lazy_loading()
   check_runtime_degradation()
@@ -368,16 +358,18 @@ function M.check()
     check_executable('wsl', false, 'C/C++ compilation via WSL')
   end
 
+  -- === DEV TOOLS ===
+  vim.health.start('Dev tools (make check / make test)')
+  check_executable('make', false, 'winget install GnuWin32.Make')
+  check_executable('stylua', false, 'choco install stylua')
+  check_executable('luacheck', false, 'luarocks install luacheck')
+
   -- === LSP ===
   check_lsp_servers()
 
   -- === DIRECTORIES ===
   vim.health.start('Directories')
-  if vim.env.TMP then
-    check_directory(vim.env.TMP, 'TMP')
-  else
-    vim.health.error('TMP not set')
-  end
+  check_directory(vim.fn.fnamemodify(vim.fn.tempname(), ':h'), 'Dossier temporaire')
   check_directory(vim.fn.stdpath('data') .. '/nvim', 'Snacks lazygit dir')
 
   -- === LUA MODULES ===
@@ -402,6 +394,8 @@ function M.check()
     'utils.notify',
     'utils.safe',
     'utils.env',
+    'utils.theme',
+    'utils.pickers',
     'utils.directory_history',
     'utils.health',
   }) do
