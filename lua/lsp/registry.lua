@@ -14,4 +14,5 @@ return {
   { name = 'jinja_lsp', bin = 'jinja-lsp' },
   { name = 'nushell', bin = 'nu' },
   { name = 'svelte', bin = 'svelteserver' },
+  { name = 'jdtls', bin = 'jdtls' },
 }
