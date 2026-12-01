@@ -1,9 +1,9 @@
 # ============================================================================
-# Neovim data/state/log
+# Neovim data/state/log (ancrés à la racine : n'excluent pas lua/**/data/)
 # ============================================================================
-data/
-state/
-log/
+/data/
+/state/
+/log/
 
 # ============================================================================
 # Vim/Neovim swap and backup files
@@ -36,11 +36,9 @@ $PROFILE.txt
 *.disabled
 
 # ============================================================================
-# Residual folders
+# Residual folders (volontairement ignorés : cette config n'en utilise aucun)
 # ============================================================================
-after/
-plugin/
+/after/
+/plugin/
+/zip_me/
 sysinit.vim
-
-# Pandoc generated output
-*.html

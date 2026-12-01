@@ -4,12 +4,12 @@ help:
 	@echo
 	@echo   Neovim config - quality targets
 	@echo   --------------------------------
-	@echo   make fmt       - Format Lua files with stylua
-	@echo   make fmt-check - Check formatting without writing (same as CI)
-	@echo   make lint      - Lint Lua files with luacheck
-	@echo   make check     - Run fmt + lint
-	@echo   make test      - Run plenary test suite
-	@echo   make help      - Show this message
+	@echo   make fmt        - Format Lua files with stylua (modifies files)
+	@echo   make fmt-check  - Check formatting without modifying files
+	@echo   make lint       - Lint Lua files with luacheck
+	@echo   make check      - Run fmt-check + lint (what CI runs)
+	@echo   make test       - Run plenary test suite
+	@echo   make help       - Show this message
 	@echo
 
 fmt:
@@ -27,7 +27,7 @@ lint:
 	luacheck init.lua lua tests
 	@echo Done.
 
-check: fmt lint
+check: fmt-check lint
 	@echo
 	@echo All checks passed.
 

@@ -6,17 +6,24 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   lint:
     runs-on: ubuntu-latest
+    env:
+      # Version épinglée : un « latest » peut changer le formatage sans prévenir
+      STYLUA_VERSION: v2.0.2
     steps:
       - uses: actions/checkout@v4
 
       - name: Install stylua
         run: |
-          curl -L https://github.com/JohnnyMorganz/StyLua/releases/latest/download/stylua-linux-x86_64.zip -o stylua.zip
-          unzip stylua.zip
-          sudo mv stylua /usr/local/bin/
+          curl -fsSL -o stylua.zip \
+            "https://github.com/JohnnyMorganz/StyLua/releases/download/${STYLUA_VERSION}/stylua-linux-x86_64.zip"
+          unzip -q stylua.zip
+          sudo install -m 0755 stylua /usr/local/bin/stylua
 
       - name: Check formatting
         run: stylua --check lua/ init.lua tests/
@@ -27,7 +34,7 @@ jobs:
           sudo apt-get install -y lua5.1 luarocks
           sudo luarocks install luacheck
 
-      # Même périmètre que `make lint` : tout le code et tous les tests.
+      # Tout le code et TOUS les specs : plus de liste manuelle qui dérive
       - name: Lint
         run: luacheck init.lua lua tests
 
@@ -36,9 +43,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        # La config exige Neovim >= 0.12 (garde de version dans init.lua).
-        # `stable` doit donc résoudre vers 0.12 ou plus.
-        neovim: [stable, nightly]
+        # La config exige Neovim >= 0.12 (garde de version dans init.lua)
+        neovim: [nightly, stable]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -48,10 +54,6 @@ jobs:
         with:
           neovim: true
           version: ${{ matrix.neovim }}
-
-      - name: Show Neovim version
-        shell: bash
-        run: nvim --version | head -n 3
 
       - name: Install plenary
         shell: bash
@@ -67,23 +69,21 @@ jobs:
           nvim --headless -u tests/minimal_init.lua \
             -c "PlenaryBustedDirectory tests/ {minimal_init = 'tests/minimal_init.lua'}"
 
-      # Boucle explicite sur Windows (PlenaryBustedDirectory y est peu fiable).
-      # La liste est dérivée du dossier : un nouveau *_spec.lua est exécuté
-      # automatiquement, sans modifier ce fichier.
+      # Windows : un process par spec. La liste est générée à partir du dossier
+      # tests/ (toute nouvelle *_spec.lua est automatiquement exécutée).
       - name: Run tests (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $failed = $false
-          foreach ($spec in (Get-ChildItem -Path tests -Filter '*_spec.lua' | Sort-Object Name)) {
-            $file = "tests/$($spec.Name)"
-            Write-Host "Running $file..."
-            nvim --headless -u tests/minimal_init.lua -c "PlenaryBustedFile $file" -c "qa!"
+          $failed = @()
+          foreach ($file in Get-ChildItem -Path tests -Filter '*_spec.lua' | Sort-Object Name) {
+            Write-Host "Running $($file.Name)..."
+            nvim --headless -u tests/minimal_init.lua -c "PlenaryBustedFile tests/$($file.Name)" -c "qa!"
             if ($LASTEXITCODE -ne 0) {
-              Write-Host "::error::Test failed: $file"
-              $failed = $true
+              $failed += $file.Name
             }
           }
-          if ($failed) {
+          if ($failed.Count -gt 0) {
+            Write-Error "Failed specs: $($failed -join ', ')"
             exit 1
           }
