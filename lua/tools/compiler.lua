@@ -1,17 +1,53 @@
 -- ============================================================================
--- COMPILATION / EXÉCUTION (Natif Windows, WSL, ou Python)
+-- COMPILATION / EXÉCUTION (Natif Windows, WSL, Linux/macOS, ou Python)
 -- ============================================================================
-local env = require('utils.env')
-local is_windows = env.is_windows
+-- Deux fonctions PURES (sans effet de bord, testables) :
+--   M.plan(file, ctx)                  → quoi compiler/exécuter, et où
+--   M.compose(plan, run_after, kind)   → la ligne de commande finale, selon la
+--                                        syntaxe du shell du terminal
+-- puis la glue (terminal, notifications, raccourcis F5/F6).
+-- ============================================================================
+
+local M = {}
 
 -- ==========================================================================
--- FONCTIONS AUXILIAIRES
+-- CONTEXTE
 -- ==========================================================================
 
+local function default_ctx()
+  local env = require('utils.env')
+  return {
+    is_windows = env.is_windows,
+    is_macos = env.is_macos,
+    shell_kind = env.shell_kind(),
+    has = function(bin)
+      return vim.fn.executable(bin) == 1
+    end,
+  }
+end
+
+-- ==========================================================================
+-- QUOTING
+-- ==========================================================================
+
+--- Quoting POSIX : 'a b' ; une apostrophe devient '\''
+local function quote_posix(s)
+  return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
+end
+
+--- Quoting « Windows » : "a b" (compilateurs natifs, cmd.exe)
+local function quote_win(s)
+  return '"' .. tostring(s):gsub('"', '\\"') .. '"'
+end
+
+--- Littéral PowerShell entre apostrophes : 'a b' ; une apostrophe est doublée.
+--- (Aucune interpolation de $ ni de backtick, contrairement aux guillemets.)
+local function quote_pwsh(s)
+  return "'" .. tostring(s):gsub("'", "''") .. "'"
+end
+
+--- C:\Users\me\x.c → /mnt/c/Users/me/x.c
 local function to_wsl(win_path)
-  if not is_windows then
-    return win_path
-  end
   local path = win_path:gsub('\\', '/')
   path = path:gsub('^([A-Za-z]):', function(drive)
     return '/mnt/' .. drive:lower()
@@ -19,131 +55,237 @@ local function to_wsl(win_path)
   return path
 end
 
-local function sh_escape(s, force_win)
-  if is_windows and force_win then
-    return '"' .. tostring(s):gsub('"', '\\"') .. '"'
-  else
-    return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
-  end
-end
-
 -- ==========================================================================
 -- DÉTECTION DES COMPILATEURS
 -- ==========================================================================
 
-local function get_c_compiler()
-  if is_windows then
-    if vim.fn.executable('gcc') == 1 then
-      return 'gcc', false
-    end
-    if vim.fn.executable('wsl') == 1 then
-      return 'gcc', true
-    end
-  else
-    if vim.fn.executable('gcc') == 1 then
-      return 'gcc', false
+local function first_available(ctx, names)
+  for _, name in ipairs(names) do
+    if ctx.has(name) then
+      return name
     end
   end
-  return nil, false
+  return nil
 end
 
-local function get_cpp_compiler()
-  if is_windows then
-    if vim.fn.executable('g++') == 1 then
-      return 'g++', false
-    end
-    if vim.fn.executable('wsl') == 1 then
-      return 'g++', true
-    end
+--- @return string|nil bin
+--- @return boolean use_wsl
+local function find_c_compiler(ctx, cpp)
+  local natives
+  if ctx.is_windows then
+    natives = cpp and { 'g++' } or { 'gcc' }
   else
-    if vim.fn.executable('g++') == 1 then
-      return 'g++', false
-    end
+    natives = cpp and { 'g++', 'c++', 'clang++' } or { 'gcc', 'cc', 'clang' }
+  end
+
+  local bin = first_available(ctx, natives)
+  if bin then
+    return bin, false
+  end
+
+  if ctx.is_windows and ctx.has('wsl') then
+    return cpp and 'g++' or 'gcc', true
   end
   return nil, false
 end
 
 -- ==========================================================================
--- CONSTRUCTION DES COMMANDES
+-- PLAN
 -- ==========================================================================
-local function build_compile_command(target_file, target_exe, target_obj, ext)
-  if ext == 'c' then
-    local bin, use_wsl = get_c_compiler()
+
+--- @class CompilePlan
+--- @field title string
+--- @field runner 'native'|'wsl'   où les commandes s'exécutent
+--- @field compile? string         commande de compilation
+--- @field run? string             commande d'exécution
+--- @field check? string           « compilation seule » quand il n'y a pas de compile (Python)
+
+--- @param file string  chemin absolu du fichier source
+--- @param ctx? table   { is_windows, is_macos, shell_kind, has }
+--- @return CompilePlan|nil plan
+--- @return string|nil err
+function M.plan(file, ctx)
+  ctx = ctx or default_ctx()
+
+  local ext = (file:match('%.([^./\\]+)$') or ''):lower()
+  local base = ext ~= '' and file:sub(1, #file - #ext - 1) or file
+  local native_quote = ctx.is_windows and quote_win or quote_posix
+
+  -- --- Python ---------------------------------------------------------------
+  if ext == 'py' then
+    local bins = ctx.is_windows and { 'python', 'python3' } or { 'python3', 'python' }
+    local bin = first_available(ctx, bins)
     if not bin then
-      return nil, nil, false
+      return nil, 'Python introuvable (python / python3).'
     end
-    return string.format(
-      '%s %s -o %s -Wall -Wextra',
-      bin,
-      sh_escape(target_file, not use_wsl),
-      sh_escape(target_exe, not use_wsl)
-    ),
-      'GCC',
-      not use_wsl
-  elseif ext == 'cpp' or ext == 'cc' or ext == 'cxx' then
-    local bin, use_wsl = get_cpp_compiler()
-    if not bin then
-      return nil, nil, false
-    end
-    return string.format(
-      '%s %s -o %s -Wall -Wextra',
-      bin,
-      sh_escape(target_file, not use_wsl),
-      sh_escape(target_exe, not use_wsl)
-    ),
-      'G++',
-      not use_wsl
-  elseif ext == 'asm' or ext == 's' or ext == 'nasm' then
-    -- On force WSL pour l'ASM car nasm -f elf64 est spécifique à Linux
-    if is_windows and vim.fn.executable('wsl') == 1 then
-      -- 'rm -f' supprime les anciens fichiers pour éviter l'erreur "unable to open output"
-      return string.format(
-        'rm -f %s %s && nasm -f elf64 %s -o %s && ld %s -o %s',
-        sh_escape(target_obj),
-        sh_escape(target_exe),
-        sh_escape(target_file),
-        sh_escape(target_obj),
-        sh_escape(target_obj),
-        sh_escape(target_exe)
-      ),
-        'NASM (WSL)',
-        false
-    end
-    -- Fallback natif (si nasm est installé sous Windows)
-    if vim.fn.executable('nasm') == 1 then
-      return string.format(
-        'nasm -f win64 %s -o %s',
-        sh_escape(target_file, true),
-        sh_escape(target_obj, true)
-      ),
-        'NASM (Windows)',
-        true
-    end
-    return nil, nil, false
-  elseif ext == 'py' then
-    if vim.fn.executable('python') == 1 or vim.fn.executable('python3') == 1 then
-      return string.format('python %s', sh_escape(target_file, true)), 'Python', true
-    end
-    return nil, nil, false
+    return {
+      title = 'Python',
+      runner = 'native',
+      run = bin .. ' ' .. native_quote(file),
+      check = bin .. ' -m py_compile ' .. native_quote(file),
+    }
   end
-  return nil, nil, false
+
+  -- --- C / C++ --------------------------------------------------------------
+  local is_c = ext == 'c'
+  local is_cpp = ext == 'cpp' or ext == 'cc' or ext == 'cxx'
+  if is_c or is_cpp then
+    local bin, use_wsl = find_c_compiler(ctx, is_cpp)
+    if not bin then
+      return nil, 'Compilateur introuvable pour .' .. ext .. '. Installez GCC/G++ (natif ou WSL).'
+    end
+
+    local src, exe = file, base
+    local quote = native_quote
+    if use_wsl then
+      src, exe = to_wsl(file), to_wsl(base)
+      quote = quote_posix
+    end
+
+    local run
+    if use_wsl or not ctx.is_windows then
+      run = quote_posix(exe)
+    else
+      -- cmd.exe /c : conserve l'interactivité (stdin) du programme
+      run = 'cmd.exe /c "' .. exe .. '"'
+    end
+
+    return {
+      title = bin:upper() .. (use_wsl and ' (WSL)' or ''),
+      runner = use_wsl and 'wsl' or 'native',
+      compile = string.format('%s %s -o %s -Wall -Wextra', bin, quote(src), quote(exe)),
+      run = run,
+    }
+  end
+
+  -- --- Assembleur (NASM) ----------------------------------------------------
+  if ext == 'asm' or ext == 's' or ext == 'nasm' then
+    local obj = base .. '.o'
+
+    -- Linux, ou Windows via WSL : nasm -f elf64 + ld
+    local function elf_plan(src, o, exe, runner, title)
+      return {
+        title = title,
+        runner = runner,
+        compile = string.format(
+          'rm -f %s %s && nasm -f elf64 %s -o %s && ld %s -o %s',
+          quote_posix(o),
+          quote_posix(exe),
+          quote_posix(src),
+          quote_posix(o),
+          quote_posix(o),
+          quote_posix(exe)
+        ),
+        run = quote_posix(exe),
+      }
+    end
+
+    if ctx.is_windows and ctx.has('wsl') then
+      return elf_plan(to_wsl(file), to_wsl(obj), to_wsl(base), 'wsl', 'NASM (WSL)')
+    end
+
+    if ctx.is_windows and ctx.has('nasm') then
+      -- Assemblage seul : pas d'éditeur de liens, donc rien à exécuter
+      return {
+        title = 'NASM (Windows)',
+        runner = 'native',
+        compile = string.format('nasm -f win64 %s -o %s', quote_win(file), quote_win(obj)),
+      }
+    end
+
+    if not ctx.is_windows and not ctx.is_macos and ctx.has('nasm') and ctx.has('ld') then
+      return elf_plan(file, obj, base, 'native', 'NASM')
+    end
+
+    return nil, 'NASM introuvable (ASM : Linux, ou Windows avec WSL ou nasm).'
+  end
+
+  return nil, 'Extension non prise en charge : .' .. ext
+end
+
+-- ==========================================================================
+-- COMPOSITION DE LA COMMANDE FINALE
+-- ==========================================================================
+
+--- Marqueur de fin, selon la syntaxe du shell.
+local function done_marker(kind, label)
+  if kind == 'pwsh' then
+    return ' ; Write-Host "`n--- ' .. label .. ' ---"'
+  elseif kind == 'cmd' then
+    return ' & echo. & echo --- ' .. label .. ' ---'
+  end
+  return " ; printf '\\n--- " .. label .. " ---\\n'"
+end
+
+--- @param plan CompilePlan
+--- @param run_after boolean  true = compiler puis exécuter ; false = compiler seulement
+--- @param kind 'pwsh'|'cmd'|'posix'  syntaxe du shell du terminal
+--- @return string
+function M.compose(plan, run_after, kind)
+  local compile = plan.compile
+  local run = run_after and plan.run or nil
+  if not compile and not run_after then
+    compile = plan.check
+  end
+
+  -- --- Commandes exécutées dans WSL : un seul `bash -c` ---------------------
+  if plan.runner == 'wsl' then
+    local body = compile or ''
+    if run then
+      body = body
+        .. ' && '
+        .. run
+        .. " && echo -e '\\n--- [Terminé] ---' || echo -e '\\n--- [Échec] ---'"
+    else
+      body = body
+        .. " && echo -e '\\n--- [Compilation OK] ---' || echo -e '\\n--- [Échec compilation] ---'"
+    end
+
+    if kind == 'pwsh' then
+      return 'wsl.exe bash -c ' .. quote_pwsh(body)
+    elseif kind == 'cmd' then
+      return 'wsl.exe bash -c ' .. quote_win(body)
+    end
+    return 'wsl.exe bash -c ' .. quote_posix(body)
+  end
+
+  -- --- Commandes natives ----------------------------------------------------
+  local chain
+  if compile and run then
+    if kind == 'pwsh' then
+      chain = compile .. ' ; if ($LASTEXITCODE -eq 0) { ' .. run .. ' }'
+    else
+      chain = compile .. ' && ' .. run
+    end
+  else
+    chain = compile or run or ''
+  end
+
+  return chain .. done_marker(kind, run and '[Terminé]' or '[Compilation terminée]')
 end
 
 -- ==========================================================================
 -- GESTION DU TERMINAL
 -- ==========================================================================
-local function execute_in_terminal(cmd)
-  local snacks = require('snacks')
 
-  -- 1. On cherche d'abord une fenêtre qui affiche déjà un terminal
+--- Un terminal qui exécute lazygit ne doit pas recevoir de commandes shell.
+local function is_lazygit(buf)
+  local info = vim.b[buf].snacks_terminal
+  local cmd = type(info) == 'table' and info.cmd or nil
+  if type(cmd) == 'table' then
+    cmd = table.concat(cmd, ' ')
+  end
+  return type(cmd) == 'string' and cmd:find('lazygit', 1, true) ~= nil
+end
+
+local function execute_in_terminal(cmd)
+  -- 1. On cherche d'abord une fenêtre qui affiche déjà un terminal shell
   for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
     local buf = vim.api.nvim_win_get_buf(win)
-    if vim.bo[buf].buftype == 'terminal' then
+    if vim.bo[buf].buftype == 'terminal' and not is_lazygit(buf) then
       local job_id = vim.b[buf].terminal_job_id
       if job_id then
-        -- On utilise CE terminal
         vim.api.nvim_chan_send(job_id, cmd .. '\r')
-        -- On donne le focus à cette fenêtre spécifique
         vim.api.nvim_set_current_win(win)
         vim.cmd('startinsert')
         return true
@@ -151,8 +293,8 @@ local function execute_in_terminal(cmd)
     end
   end
 
-  -- 2. Si aucun terminal n'est visible, on en ouvre un nouveau (pwsh)
-  local term_win = snacks.terminal.open('pwsh', {
+  -- 2. Sinon on en ouvre un nouveau (shell configuré par utils.env)
+  local term_win = require('snacks').terminal.open(vim.o.shell, {
     win = { position = 'bottom', height = 0.4 },
   })
 
@@ -170,6 +312,7 @@ end
 -- ==========================================================================
 -- FONCTION PRINCIPALE
 -- ==========================================================================
+
 local function compile_and_run(run_after)
   local file = vim.fn.expand('%:p')
   if file == '' then
@@ -177,78 +320,23 @@ local function compile_and_run(run_after)
     return
   end
 
-  local ext = vim.fn.expand('%:e'):lower()
-
-  local is_python = (ext == 'py')
-  local use_wsl = false
-
-  if ext == 'c' then
-    local _, w = get_c_compiler()
-    use_wsl = w
-  elseif ext == 'cpp' or ext == 'cc' or ext == 'cxx' then
-    local _, w = get_cpp_compiler()
-    use_wsl = w
-  elseif ext == 'asm' or ext == 's' or ext == 'nasm' then
-    -- On force WSL si dispo (comme dans build_compile_command)
-    use_wsl = is_windows and vim.fn.executable('wsl') == 1
-  end
-
-  local target_file = (is_python or not use_wsl) and file or to_wsl(file)
-  local target_exe = (is_python or not use_wsl) and vim.fn.expand('%:p:r')
-    or to_wsl(vim.fn.expand('%:p:r'))
-  local target_obj = (is_python or not use_wsl) and (vim.fn.expand('%:p:r') .. '.o')
-    or to_wsl(vim.fn.expand('%:p:r') .. '.o')
-
-  local compile_cmd, title, is_native =
-    build_compile_command(target_file, target_exe, target_obj, ext)
-
-  if not compile_cmd then
-    vim.notify(
-      'Compilateur introuvable pour .' .. ext .. '. Installez GCC/G++ (natif ou WSL).',
-      vim.log.levels.ERROR
-    )
+  local ctx = default_ctx()
+  local plan, err = M.plan(file, ctx)
+  if not plan then
+    vim.notify(err or 'Impossible de construire la commande', vim.log.levels.ERROR)
     return
   end
 
-  vim.cmd('wall')
+  -- Sauvegarde du fichier courant uniquement (et non de tous les buffers)
+  vim.cmd('silent! update')
+
   vim.notify(
     (run_after and 'Exécution' or 'Compilation') .. ' de ' .. vim.fn.expand('%:t') .. '...',
     vim.log.levels.INFO,
-    { title = title }
+    { title = plan.title }
   )
 
-  local final_cmd
-  if is_native then
-    -- Mode natif Windows
-    if run_after then
-      final_cmd = compile_cmd
-        .. ' ; if ($LASTEXITCODE -eq 0) { cmd.exe /c "'
-        .. target_exe
-        .. '" } ; Write-Host "`n--- [Terminé] ---"'
-    else
-      final_cmd = compile_cmd .. ' ; Write-Host "`n--- [Compilation terminée] ---"'
-    end
-  else
-    -- Mode WSL ou Python natif direct
-    if is_python then
-      final_cmd = compile_cmd .. "; Write-Host '`n--- [Terminé] ---'"
-    else
-      local wsl_body
-      if run_after then
-        wsl_body = compile_cmd
-          .. ' && '
-          .. sh_escape(target_exe)
-          .. " && echo -e '\\n--- [Terminé] ---' || echo -e '\\n--- [Échec] ---'"
-      else
-        wsl_body = compile_cmd
-          .. " && echo -e '\\n--- [Compilation OK] ---' || echo -e '\\n--- [Échec compilation] ---'"
-      end
-      local escaped_body = wsl_body:gsub('"', '\\"')
-      final_cmd = 'wsl.exe bash -c "' .. escaped_body .. '"'
-    end
-  end
-
-  if not execute_in_terminal(final_cmd) then
+  if not execute_in_terminal(M.compose(plan, run_after, ctx.shell_kind)) then
     vim.notify('Impossible de trouver ou créer un terminal', vim.log.levels.ERROR)
   end
 end
@@ -262,3 +350,5 @@ end, { desc = 'Compiler & Exécuter' })
 vim.keymap.set('n', '<F6>', function()
   compile_and_run(false)
 end, { desc = 'Compiler uniquement' })
+
+return M

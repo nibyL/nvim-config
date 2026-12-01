@@ -1,23 +1,38 @@
 -- ============================================================================
 -- SAUVEGARDE AUTOMATIQUE
 -- ============================================================================
+-- Désactivable à chaud : `:AutosaveToggle` (ou `vim.g.autosave_enabled = false`).
+-- ============================================================================
 
 local autosave_group = vim.api.nvim_create_augroup('AutosaveGroup', { clear = true })
 
+local DELAY_MS = 1000
+
+-- Un timer libuv PERSISTANT par buffer, redémarré à chaque frappe.
+-- (Avant : vim.defer_fn() recréé à chaque frappe puis :stop() sans :close(),
+-- ce qui laissait un handle libuv non fermé par frappe.)
 local save_timers = {}
+
+if vim.g.autosave_enabled == nil then
+  vim.g.autosave_enabled = true
+end
 
 -- ============================================================================
 -- SAUVEGARDE SÉCURISÉE D'UN BUFFER
 -- ============================================================================
 
 local function safe_save(buf)
+  if vim.g.autosave_enabled == false then
+    return
+  end
+
   -- Le buffer existe-t-il encore ?
   if not vim.api.nvim_buf_is_valid(buf) then
     return
   end
 
-  -- Le buffer est-il réellement modifié ?
-  if not vim.bo[buf].modified then
+  -- Le buffer est-il réellement modifié (et modifiable) ?
+  if not vim.bo[buf].modified or not vim.bo[buf].modifiable or vim.bo[buf].readonly then
     return
   end
 
@@ -47,6 +62,42 @@ local function safe_save(buf)
 end
 
 -- ============================================================================
+-- GESTION DES TIMERS
+-- ============================================================================
+
+local function drop_timer(buf)
+  local timer = save_timers[buf]
+  if not timer then
+    return
+  end
+  save_timers[buf] = nil
+  timer:stop()
+  if not timer:is_closing() then
+    timer:close()
+  end
+end
+
+local function schedule_save(buf)
+  local timer = save_timers[buf]
+  if not timer then
+    timer = vim.uv.new_timer()
+    if not timer then
+      return
+    end
+    save_timers[buf] = timer
+  end
+
+  -- start() sur un timer actif le redémarre : pas de stop() manuel nécessaire
+  timer:start(
+    DELAY_MS,
+    0,
+    vim.schedule_wrap(function()
+      safe_save(buf)
+    end)
+  )
+end
+
+-- ============================================================================
 -- SAUVEGARDE APRÈS 1 SECONDE D'INACTIVITÉ
 -- ============================================================================
 
@@ -55,19 +106,10 @@ vim.api.nvim_create_autocmd({ 'TextChanged', 'TextChangedI' }, {
   desc = 'Sauvegarde automatique après inactivité',
 
   callback = function()
-    local buf = vim.api.nvim_get_current_buf()
-
-    -- Annuler le timer précédent pour ce buffer
-    if save_timers[buf] then
-      save_timers[buf]:stop()
-      save_timers[buf] = nil
+    if vim.g.autosave_enabled == false then
+      return
     end
-
-    -- Nouveau timer de 1 seconde
-    save_timers[buf] = vim.defer_fn(function()
-      safe_save(buf)
-      save_timers[buf] = nil
-    end, 1000)
+    schedule_save(vim.api.nvim_get_current_buf())
   end,
 })
 
@@ -87,18 +129,14 @@ vim.api.nvim_create_autocmd('FocusLost', {
 })
 
 -- ============================================================================
--- NETTOYAGE DES TIMERS À LA FERMETURE D'UN BUFFER
+-- NETTOYAGE DES TIMERS
 -- ============================================================================
 
 vim.api.nvim_create_autocmd({ 'BufDelete', 'BufWipeout' }, {
   group = autosave_group,
   desc = 'Nettoyage des timers à la fermeture du buffer',
   callback = function(args)
-    local buf = args.buf
-    if save_timers[buf] then
-      save_timers[buf]:stop()
-      save_timers[buf] = nil
-    end
+    drop_timer(args.buf)
   end,
 })
 
@@ -107,12 +145,21 @@ vim.api.nvim_create_autocmd('VimLeavePre', {
   desc = 'Nettoyage des timers',
 
   callback = function()
-    for buf, timer in pairs(save_timers) do
-      if timer then
-        timer:stop()
-      end
-
-      save_timers[buf] = nil
+    for buf in pairs(save_timers) do
+      drop_timer(buf)
     end
   end,
 })
+
+-- ============================================================================
+-- COMMANDE
+-- ============================================================================
+
+vim.api.nvim_create_user_command('AutosaveToggle', function()
+  vim.g.autosave_enabled = not vim.g.autosave_enabled
+  vim.notify(
+    'Autosave ' .. (vim.g.autosave_enabled and 'activé' or 'désactivé'),
+    vim.log.levels.INFO,
+    { title = 'Autosave' }
+  )
+end, { desc = 'Activer/désactiver la sauvegarde automatique' })
