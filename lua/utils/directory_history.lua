@@ -1,23 +1,27 @@
 -- ============================================================================
 -- HISTORIQUE DES DOSSIERS VISITÉS
 -- ============================================================================
+-- `setup()` DOIT être appelé au démarrage (init.lua s'en charge) : c'est lui
+-- qui enregistre l'autocmd DirChanged. Auparavant, tout se faisait au premier
+-- `require`, c'est-à-dire à la première ouverture du picker — les dossiers
+-- visités avant ce moment n'étaient donc jamais enregistrés.
+-- ============================================================================
+
+local M = {}
 
 local MAX_HISTORY = 100
-local HISTORY_FILE = vim.fs.joinpath(vim.fn.stdpath('state'), 'directory_history')
+
 local history = {}
+local initialized = false
 
--- Charger l'historique
-if vim.fn.filereadable(HISTORY_FILE) == 1 then
-  for _, dir in ipairs(vim.fn.readfile(HISTORY_FILE)) do
-    dir = vim.fs.normalize(dir)
-    if dir ~= '' and vim.fn.isdirectory(dir) == 1 and not vim.tbl_contains(history, dir) then
-      table.insert(history, dir)
-    end
+local function history_file()
+  return vim.fs.joinpath(vim.fn.stdpath('state'), 'directory_history')
+end
 
-    if #history >= MAX_HISTORY then
-      break
-    end
-  end
+local function save()
+  local file = history_file()
+  pcall(vim.fn.mkdir, vim.fn.fnamemodify(file, ':h'), 'p')
+  pcall(vim.fn.writefile, history, file, 's')
 end
 
 -- Ajouter le dossier en tête
@@ -30,27 +34,63 @@ local function add(dir)
 
   table.insert(history, 1, dir)
 
-  if #history > MAX_HISTORY then
+  while #history > MAX_HISTORY do
     table.remove(history)
   end
 
-  vim.fn.writefile(history, HISTORY_FILE, 's')
+  save()
 end
 
-add(vim.fn.getcwd())
+local function load_history()
+  local file = history_file()
+  if vim.fn.filereadable(file) ~= 1 then
+    return
+  end
 
-vim.api.nvim_create_autocmd('DirChanged', {
-  group = vim.api.nvim_create_augroup('DirectoryHistory', { clear = true }),
-  desc = 'Enregistrer les dossiers visités',
-  callback = function()
-    add(vim.fn.getcwd())
-  end,
-})
+  for _, dir in ipairs(vim.fn.readfile(file)) do
+    dir = vim.fs.normalize(dir)
+    if dir ~= '' and vim.fn.isdirectory(dir) == 1 and not vim.tbl_contains(history, dir) then
+      table.insert(history, dir)
+    end
 
--- Picker
-local function pick()
+    if #history >= MAX_HISTORY then
+      break
+    end
+  end
+end
+
+--- Charge l'historique, enregistre le dossier courant et suit DirChanged.
+--- Idempotent.
+function M.setup()
+  if initialized then
+    return
+  end
+  initialized = true
+
+  load_history()
+  add(vim.fn.getcwd())
+
+  vim.api.nvim_create_autocmd('DirChanged', {
+    group = vim.api.nvim_create_augroup('DirectoryHistory', { clear = true }),
+    desc = 'Enregistrer les dossiers visités',
+    callback = function()
+      add(vim.fn.getcwd())
+    end,
+  })
+end
+
+--- Liste (copie) de l'historique, du plus récent au plus ancien.
+--- @return string[]
+function M.list()
+  M.setup()
+  return vim.list_slice(history, 1, #history)
+end
+
+--- Ouvre le picker de dossiers visités.
+function M.pick()
+  M.setup()
+
   local items = {}
-
   for _, dir in ipairs(history) do
     if vim.fn.isdirectory(dir) == 1 then
       items[#items + 1] = {
@@ -73,4 +113,4 @@ local function pick()
   })
 end
 
-return { pick = pick }
+return M

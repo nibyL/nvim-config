@@ -19,6 +19,12 @@ local DEFAULT_MODE = 'warn'
 local load_failures = {}
 local setup_failures = {}
 
+--- Chemin du log persistant des erreurs fatales de démarrage.
+--- @return string
+function M.startup_log_path()
+  return vim.fn.stdpath('log') .. '/startup.log'
+end
+
 local function record_load_failure(name, err, mode)
   if load_failures[name] then
     return -- idempotent
@@ -51,6 +57,20 @@ local function emit(msg, level, title)
   end)
 end
 
+--- Écrit une entrée FATAL dans startup.log.
+--- Le dossier est créé si nécessaire : sur une machine neuve, stdpath('log')
+--- peut ne pas exister, et l'écriture échouait alors silencieusement.
+local function write_fatal_log(module_name, err)
+  local log = M.startup_log_path()
+  pcall(vim.fn.mkdir, vim.fn.fnamemodify(log, ':h'), 'p')
+  pcall(vim.fn.writefile, {
+    ('[%s] FATAL %s'):format(os.date('%Y-%m-%d %H:%M:%S'), module_name),
+    tostring(err),
+    '',
+  }, log, 'a')
+  return log
+end
+
 -- ----------------------------------------------------------------------------
 -- API PUBLIQUE
 -- ----------------------------------------------------------------------------
@@ -81,35 +101,20 @@ function M.require(module_name, opts)
     local msg = ('ERREUR FATALE : module requis "%s"\n%s'):format(module_name, tostring(result))
 
     -- 1. Écrire dans stderr (visible même quand l'UI Neovim se ferme instantanément)
-    io.stderr:write(
-      '\n════════════════════════════════════════════════════════\n'
-    )
+    io.stderr:write('\n════════════════════════════════════════════════════════\n')
     io.stderr:write(' ' .. msg .. '\n')
-    io.stderr:write(
-      '════════════════════════════════════════════════════════\n'
-    )
+    io.stderr:write('════════════════════════════════════════════════════════\n')
     io.stderr:write(' La configuration ne peut pas démarrer.\n\n')
     io.stderr:flush()
 
-    -- 2. Écrire dans un fichier de log persistant
-    local log = vim.fn.stdpath('log') .. '/startup.log'
-    pcall(vim.fn.writefile, {
-      ('[%s] FATAL %s'):format(os.date('%Y-%m-%d %H:%M:%S'), module_name),
-      tostring(result),
-      '',
-    }, log, 'a')
+    -- 2. Écrire dans un fichier de log persistant (dossier créé au besoin)
+    local log = write_fatal_log(module_name, result)
 
     -- 3. Message dans l'UI Neovim (pour les terminaux qui le capturent)
     vim.api.nvim_echo({
-      {
-        '════════════════════════════════════════════════════════\n',
-        'ErrorMsg',
-      },
+      { '════════════════════════════════════════════════════════\n', 'ErrorMsg' },
       { (' ERREUR FATALE : module requis "%s"\n'):format(module_name), 'ErrorMsg' },
-      {
-        '════════════════════════════════════════════════════════\n',
-        'ErrorMsg',
-      },
+      { '════════════════════════════════════════════════════════\n', 'ErrorMsg' },
       { tostring(result) .. '\n', 'WarningMsg' },
       { '\n' },
       { ' Log : ' .. log .. '\n', 'Comment' },
@@ -131,21 +136,31 @@ function M.require(module_name, opts)
   return nil
 end
 
+--- Enregistre manuellement un échec de setup (sans exécuter de fonction).
+--- Utile quand l'erreur est déjà connue (ex. vim.pack.add a échoué).
+--- @param name string Identifiant lisible (ex: 'plugins.init:core_ui')
+--- @param err any
+function M.fail(name, err)
+  setup_failures[name] = {
+    error = tostring(err),
+    timestamp = os.time(),
+  }
+  emit(('Échec de %s :\n%s'):format(name, tostring(err)), vim.log.levels.ERROR, 'Setup')
+end
+
 --- Exécute une fonction (typiquement un .setup()) en isolant l'erreur.
 --- Enregistre l'échec dans setup_failures pour :checkhealth monprofil.
 --- @param name string Identifiant lisible (ex: 'plugins.ui:snacks')
 --- @param fn function
 --- @return boolean ok
+--- @return string|nil err Message d'erreur en cas d'échec
 function M.call(name, fn)
   local ok, err = pcall(fn)
   if not ok then
-    setup_failures[name] = {
-      error = tostring(err),
-      timestamp = os.time(),
-    }
-    emit(('Échec de %s :\n%s'):format(name, tostring(err)), vim.log.levels.ERROR, 'Setup')
+    M.fail(name, err)
+    return false, tostring(err)
   end
-  return ok
+  return true, nil
 end
 
 --- @return table<string, {error:string, mode:string, timestamp:number}>

@@ -56,11 +56,30 @@ describe('Safe module loader', function()
     assert.is_not_nil(safe.get_setup_failures()['test.setup'])
   end)
 
+  it('safe.call returns the error message on failure', function()
+    local ok, err = safe.call('test.err', function()
+      error('boom-message')
+    end)
+    assert.is_false(ok)
+    assert.is_truthy(err:find('boom-message', 1, true))
+  end)
+
   it('safe.call returns true on success', function()
     local ok = safe.call('test.ok', function()
       return 42
     end)
     assert.is_true(ok)
     assert.is_nil(safe.get_setup_failures()['test.ok'])
+  end)
+
+  it('safe.fail records a setup failure without running anything', function()
+    safe.fail('test.fail', 'déjà connu')
+    local failure = safe.get_setup_failures()['test.fail']
+    assert.is_not_nil(failure)
+    assert.are.equal('déjà connu', failure.error)
+  end)
+
+  it('startup_log_path lives under stdpath(log)', function()
+    assert.are.equal(vim.fn.stdpath('log') .. '/startup.log', safe.startup_log_path())
   end)
 end)
