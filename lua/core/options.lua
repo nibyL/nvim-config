@@ -2,23 +2,24 @@
 -- OPTIONS
 -- ============================================================================
 
-local env = require('utils.env')
+-- ----------------------------------------------------------------------------
+-- LEADER KEY (Doit être défini AVANT les keymaps et les plugins)
+-- ----------------------------------------------------------------------------
+vim.g.mapleader = ' '
+vim.g.maplocalleader = ' '
 
 -- ----------------------------------------------------------------------------
 -- Environnement portable (Windows / Linux / macOS / WSL)
 -- ----------------------------------------------------------------------------
+local env = require('utils.env')
 local safe = require('utils.safe')
+
 safe.call('core.options:env.setup', function()
   env.setup()
 end)
 safe.call('core.options:snacks_dir', function()
   env.ensure_snacks_dir()
 end)
--- ----------------------------------------------------------------------------
--- LEADER KEY (Doit être défini AVANT les plugins)
--- ----------------------------------------------------------------------------
-vim.g.mapleader = ' '
-vim.g.maplocalleader = ' '
 
 -- ----------------------------------------------------------------------------
 -- OPTIONS GÉNÉRALES
@@ -37,11 +38,28 @@ vim.o.clipboard = 'unnamedplus'
 vim.o.showmode = false
 vim.o.background = 'dark'
 
+-- Confort d'édition
+vim.o.mouse = 'a'
+vim.o.signcolumn = 'yes' -- évite le « saut » du texte quand un diagnostic apparaît
+vim.o.splitright = true
+vim.o.splitbelow = true
+vim.o.inccommand = 'split' -- aperçu en direct de :s
+vim.o.breakindent = true
+vim.o.timeoutlen = 400 -- délai des séquences <leader> (défaut : 1000 ms)
+
+-- Historique d'annulation persistant (indispensable avec l'autosave :
+-- le fichier est sauvegardé en continu, l'undo doit survivre à la fermeture)
+vim.o.undofile = true
+
 vim.opt.shiftwidth = 4
 vim.opt.tabstop = 4
 vim.opt.expandtab = true
 vim.o.autoindent = true
 vim.o.smartindent = true
+
+-- Comportement « éditeur classique » : Shift+flèches sélectionne, la frappe
+-- remplace la sélection (mode Select). Retirer ces deux lignes pour le
+-- comportement Vim pur.
 vim.opt.keymodel = 'startsel,stopsel'
 vim.opt.selectmode = 'mouse,key'
 
