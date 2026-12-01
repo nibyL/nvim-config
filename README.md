@@ -5,8 +5,9 @@ Personal Neovim configuration optimized for **Windows + WSL** with focus on:
 - **Cross-platform portability** (Windows / Linux / macOS / WSL)
 - **Native Neovim 0.12+ APIs** (no wrapper plugin)
 - **Fail-fast contract on core modules** — tout module `core/` échouant déclenche un arrêt
-  explicite (`cq`) avec log dans `stdpath('log')/startup.log`. Tous les appels de setup
-  passent par `safe.call()` (aucune exception).
+  explicite (`cq`) avec log dans `stdpath('log')/startup.log`. Les `setup` de plugins
+  (immédiats ou paresseux) passent par `safe.call()` et leurs échecs sont visibles dans
+  `:CheckConfig`.
 - **Quality tooling** (stylua, luacheck, plenary tests)
 
 ---
@@ -50,7 +51,8 @@ git clone https://github.com/nibyL/nvim-config $env:LOCALAPPDATA\nvim
 nvim
 ```
 
-Wait for plugin installation prompts, answer `Y` (Yes).
+Plugins are installed automatically on first launch (no prompt: `confirm = false`);
+the first start can take a moment.
 
 ### 4. Verify environment
 
@@ -68,8 +70,6 @@ This opens the health check showing what's installed and what's missing. If a **
 :TSInstall! c cpp lua rust javascript typescript html css json markdown
 ```
 
-The `!` is important on Windows (uses pre-built binaries).
-
 ---
 
 ## Structure
@@ -83,7 +83,7 @@ lua/
 ├── utils/          Reusable helpers (env, notify, safe, health)
 └── monprofil/      Health check entry point
 
-tests/              Plenary test suite (61 tests)
+tests/              Plenary test suite
 docs/               Additional documentation
 ```
 
@@ -93,7 +93,7 @@ For more details, see [docs/architecture.md](docs/architecture.md).
 
 ## Key Features
 
-- **`<leader>tt`** — Floating terminal (Snacks, PowerShell 7)
+- **`<leader>tt`** / **`Alt+t`** — Bottom terminal (Snacks, uses the configured shell: PowerShell 7 on Windows)
 - **`<leader>ff`** — Fuzzy file picker (project + history)
 - **`<leader>sg`** — Live grep in project
 - **`<leader>fD`** — Browse all disk roots (C:, D:, etc.)
@@ -101,9 +101,10 @@ For more details, see [docs/architecture.md](docs/architecture.md).
 - **`<leader>lg`** — LazyGit integration
 - **`<leader>mp`** — Markdown preview via Pandoc
 - **`F5` / `F6`** — Compile & run (C/C++/ASM/Python)
-  - *C/C++:* Native `gcc`/`g++` if available, fallback to WSL.
-  - *ASM:* Forced WSL for `nasm -f elf64` compatibility.
-  - *Python:* Native Windows Python.
+  - *C/C++:* Native `gcc`/`g++` if available, fallback to WSL on Windows.
+  - *ASM:* `nasm -f elf64` + `ld` on Linux or through WSL.
+  - *Python:* `python3`/`python` (F6 only byte-compiles).
+  - The command syntax follows the terminal's shell (PowerShell, cmd.exe, POSIX).
 - **`s` / `S`** — Leap motion (fast navigation)
 - **`Alt+h/j/k/l`** — Window navigation (normal, insert, terminal)
 
@@ -114,27 +115,23 @@ For the full list, see [docs/keymaps.md](docs/keymaps.md).
 ## Development
 
 ```powershell
-make help       # Show available targets
-make fmt        # Format Lua files with stylua
-make fmt-check  # Check formatting without writing (same as CI)
-make lint       # Lint Lua files with luacheck
-make test       # Run plenary test suite
-make check      # Run fmt + lint
+make help    # Show available targets
+make fmt     # Format Lua files with stylua
+make lint    # Lint Lua files with luacheck
+make test    # Run plenary test suite
+make check   # Verify formatting (no changes) + lint
 ```
 
 ### Test suite
 
-The configuration ships with a **plenary test suite** verifying:
-- Keymaps exist (13 tests)
-- Autocmds registered (3 tests)
-- Options configured (7 tests)
-- Utils modules load (5 tests)
-- Environment detection (4 tests)
-- Safe module loader (8 tests) and its `fatal` contract in a subprocess (1 test)
-- Compiler (4 tests), autosave (4 tests), statusline (5 tests)
-- LSP registry and optional overrides (7 tests)
+The configuration ships with a **plenary test suite** (see `tests/`) verifying keymaps (including
+"no `<leader>` mapping in terminal mode"), options, autocmds, utils, environment detection, the
+safe loader (including the fatal path), lazy loading, the compiler's command building, autosave
+and the statusline. CI runs formatting + lint, then the specs on Ubuntu, Windows and macOS
+(Neovim nightly and stable).
 
-Total: **61 tests**. CI runs them on Ubuntu, Windows, and macOS (Neovim `stable`, which must be 0.12 or later, and `nightly`).
+`make check` verifies formatting (`stylua --check`) and lint without modifying files;
+`make fmt` applies the formatting.
 
 ---
 

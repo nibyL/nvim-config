@@ -17,7 +17,8 @@ Leader key: **`<Space>`**
 | `<leader>sg` | n | Live grep in project |
 | `L` | n | Next buffer |
 | `H` | n | Previous buffer |
-| `<leader>q` | n, t | Close buffer or terminal |
+| `<leader>q` | n | Close buffer, window or terminal |
+| `<A-q>` | t | Close the terminal |
 
 ---
 
@@ -25,7 +26,11 @@ Leader key: **`<Space>`**
 
 | Keymap | Mode | Action |
 |---|---|---|
-| `<leader>tt` | n, t | Toggle floating terminal (Snacks) |
+| `<leader>tt` | n | Toggle terminal (bottom split, Snacks) |
+| `<A-t>` | n, t | Toggle terminal (bottom split, Snacks) |
+| `<Esc><Esc>` | t | Leave terminal mode (Snacks default; a single `<Esc>` goes to the program) |
+
+> No `<leader>` mapping exists in terminal mode: `<Space>` is the leader and would delay every space typed in the shell.
 
 ---
 
@@ -44,7 +49,7 @@ Leader key: **`<Space>`**
 
 | Keymap | Mode | Action |
 |---|---|---|
-| `<C-a>` | n, i, v, x, s | Select all file |
+| `<C-a>` | n, i, x, s | Select all file |
 | `<leader>/` | n | Comment line |
 | `<leader>/` | v | Comment selection |
 | `s` | n, x, o | Leap motion (current window) |
@@ -68,7 +73,7 @@ Leader key: **`<Space>`**
 | `<leader>cd` | n | Show diagnostic in float |
 | `[d` | n | Previous diagnostic |
 | `]d` | n | Next diagnostic |
-| `<leader>fm` | n | Format buffer (LSP) |
+| `<leader>fm` | n | Format buffer (LSP; warns if no server can format) |
 
 ---
 
@@ -79,7 +84,8 @@ Leader key: **`<Space>`**
 | `<F5>` | n | Compile & Run current file |
 | `<F6>` | n | Compile only |
 
-Supported: `.c`, `.cpp`, `.asm`, `.py` (with automatic native/WSL detection).
+Supported: `.c`, `.cpp`, `.asm`, `.py` (automatic native/WSL detection; the command matches the terminal's shell: PowerShell, cmd.exe or POSIX).
+For Python, `<F6>` only byte-compiles (`py_compile`).
 
 ---
 
@@ -113,5 +119,6 @@ Supported: `.c`, `.cpp`, `.asm`, `.py` (with automatic native/WSL detection).
 |---|---|
 | `:CheckConfig` | Open custom health check |
 | `:checkhealth monprofil` | Same as above (native command) |
+| `:AutosaveToggle` | Enable/disable autosave |
 
 ---
