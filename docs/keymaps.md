@@ -81,7 +81,7 @@ Leader key: **`<Space>`**
 
 | Keymap | Mode | Action |
 |---|---|---|
-| `<F5>` | n | Compile & Run current file |
+| `<A-r>` | n | Compile & Run current file |
 | `<F6>` | n | Compile only |
 
 Supported: .c, .cpp, .asm, .py, .java (Maven, Gradle or plain javac, detected from the project). (automatic native/WSL detection; the command matches the terminal's shell: PowerShell, cmd.exe or POSIX).

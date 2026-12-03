@@ -5,7 +5,7 @@
 --   M.plan(file, ctx)                  → quoi compiler/exécuter, et où
 --   M.compose(plan, run_after, kind)   → la ligne de commande finale, selon la
 --                                        syntaxe du shell du terminal
--- puis la glue (terminal, notifications, raccourcis F5/F6).
+-- puis la glue (terminal, notifications, raccourcis Alt+R / F6).
 -- ============================================================================
 
 local M = {}
@@ -317,7 +317,9 @@ local function plan_java(file, base, ctx)
     for _, sibling in ipairs(siblings) do
       compile = compile .. ' ' .. quote(sibling)
     end
-    local note = 'Le package « ' .. pkg .. ' » ne correspond pas au dossier : '
+    local note = 'Le package « '
+      .. pkg
+      .. ' » ne correspond pas au dossier : '
       .. 'tous les .java du dossier sont compilés.'
     warn = warn and (note .. ' ' .. warn) or note
   end
@@ -600,7 +602,7 @@ end
 -- ==========================================================================
 -- RACCOURCIS
 -- ==========================================================================
-vim.keymap.set('n', '<F5>', function()
+vim.keymap.set('n', '<A-r>', function()
   compile_and_run(true)
 end, { desc = 'Compiler & Exécuter' })
 vim.keymap.set('n', '<F6>', function()

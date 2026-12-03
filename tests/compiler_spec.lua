@@ -36,8 +36,8 @@ describe('tools.compiler', function()
     assert.is_true(ok)
   end)
 
-  it('F5 keymap is registered', function()
-    assert.is_not_equal('', vim.fn.maparg('<F5>', 'n'))
+  it('Alt+R keymap is registered', function()
+    assert.is_not_equal('', vim.fn.maparg('<A-r>', 'n'))
   end)
 
   it('F6 keymap is registered', function()
@@ -141,7 +141,7 @@ describe('tools.compiler', function()
   end)
 
   describe('Python', function()
-    it('F6 only byte-compiles, F5 runs', function()
+    it('F6 only byte-compiles, Alt+R runs', function()
       local plan = compiler.plan('/h/s.py', make_ctx({ bins = { 'python3' } }))
       assert.is_true(contains(compiler.compose(plan, false, 'posix'), "-m py_compile '/h/s.py'"))
       assert.is_true(contains(compiler.compose(plan, true, 'posix'), "python3 '/h/s.py'"))
@@ -167,7 +167,6 @@ describe('tools.compiler', function()
       assert.is_truthy(err:find('Compilateur', 1, true))
     end)
   end)
-
 
   describe('Java', function()
     --- Contexte factice avec « système de fichiers »
@@ -264,7 +263,7 @@ describe('tools.compiler', function()
       assert.are.equal('java -cp "C:\\w\\out" metier.T', plan.run)
     end)
 
-    it('a class without main is only compiled (F5 never fails at runtime)', function()
+    it('a class without main is only compiled (Alt+R never fails at runtime)', function()
       local source = { 'package a;', 'public class Compte {', '}' }
       local plan = compiler.plan('/p/src/a/Compte.java', java_ctx({ bins = JDK, source = source }))
       assert.is_nil(plan.run)

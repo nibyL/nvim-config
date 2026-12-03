@@ -35,7 +35,7 @@ If any fails, Neovim starts with an error notification and records it in `:check
 
 ### Tier 4 — Tools (optional)
 - `tools.autosave` — Autosave after inactivity (`:AutosaveToggle`)
-- `tools.compiler` — F5/F6 compilation
+- `tools.compiler` — Alt+R / F6 compilation
 - `tools.leap` — Leap motion
 - `tools.pandoc` — Markdown preview
 
@@ -115,7 +115,7 @@ failure that is already known. Both are listed by `:checkhealth monprofil`.
 
 ---
 
-## Compilation (F5 / F6)
+## Compilation (Alt+R / F6)
 
 `tools/compiler.lua` is split into two **pure** functions and some glue:
 
@@ -128,7 +128,7 @@ Behaviour:
 - **C / C++**: native `gcc`/`g++` if available (`cc`/`clang` as fallbacks on Linux/macOS), otherwise WSL on Windows.
   Programs run through `cmd.exe /c` on native Windows (to preserve interactivity).
 - **ASM**: `nasm -f elf64` + `ld` on Linux or through WSL; assemble-only with native `nasm` on Windows.
-- **Python**: `python3`/`python`. F5 runs the script, F6 only byte-compiles it.
+- **Python**: `python3`/`python`. Alt+R runs the script, F6 only byte-compiles it.
 - **Java**: nearest build file wins: pom.xml → Maven (mvnw/mvn, exec:java), build.gradle(.kts) → Gradle (gradlew/gradle), otherwise javac with the source root deduced from the package line (out/ or bin/). A class without main is only compiled.
 ---
 

@@ -100,7 +100,7 @@ For more details, see [docs/architecture.md](docs/architecture.md).
 - **`<leader>th`** — Theme selector (dark2026, tokyonight, etc.)
 - **`<leader>lg`** — LazyGit integration
 - **`<leader>mp`** — Markdown preview via Pandoc
-- **`F5` / `F6`** — Compile & run (C/C++/ASM/Python)
+- **`Alt+R` / `F6`** — Compile & run (C/C++/ASM/Python)
   - *C/C++:* Native `gcc`/`g++` if available, fallback to WSL on Windows.
   - *ASM:* `nasm -f elf64` + `ld` on Linux or through WSL.
   - *Python:* `python3`/`python` (F6 only byte-compiles).
