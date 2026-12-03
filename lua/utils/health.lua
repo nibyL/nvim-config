@@ -287,7 +287,9 @@ local function check_runtime_degradation()
   -- 1. Dossier temporaire relocalisé (effet de bord global, voir env.setup_tempdir)
   if env.is_windows and vim.env.TMP and vim.env.TMP:find('NvimTemp', 1, true) then
     vim.health.info(
-      'TMP réécrit globalement vers ' .. vim.env.TMP .. ' (attendu : chemin d’origine avec espaces)'
+      'TMP réécrit globalement vers '
+        .. vim.env.TMP
+        .. ' (attendu : chemin d’origine avec espaces)'
     )
   end
 

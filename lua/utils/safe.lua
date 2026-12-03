@@ -101,9 +101,13 @@ function M.require(module_name, opts)
     local msg = ('ERREUR FATALE : module requis "%s"\n%s'):format(module_name, tostring(result))
 
     -- 1. Écrire dans stderr (visible même quand l'UI Neovim se ferme instantanément)
-    io.stderr:write('\n════════════════════════════════════════════════════════\n')
+    io.stderr:write(
+      '\n════════════════════════════════════════════════════════\n'
+    )
     io.stderr:write(' ' .. msg .. '\n')
-    io.stderr:write('════════════════════════════════════════════════════════\n')
+    io.stderr:write(
+      '════════════════════════════════════════════════════════\n'
+    )
     io.stderr:write(' La configuration ne peut pas démarrer.\n\n')
     io.stderr:flush()
 
@@ -112,9 +116,15 @@ function M.require(module_name, opts)
 
     -- 3. Message dans l'UI Neovim (pour les terminaux qui le capturent)
     vim.api.nvim_echo({
-      { '════════════════════════════════════════════════════════\n', 'ErrorMsg' },
+      {
+        '════════════════════════════════════════════════════════\n',
+        'ErrorMsg',
+      },
       { (' ERREUR FATALE : module requis "%s"\n'):format(module_name), 'ErrorMsg' },
-      { '════════════════════════════════════════════════════════\n', 'ErrorMsg' },
+      {
+        '════════════════════════════════════════════════════════\n',
+        'ErrorMsg',
+      },
       { tostring(result) .. '\n', 'WarningMsg' },
       { '\n' },
       { ' Log : ' .. log .. '\n', 'Comment' },
