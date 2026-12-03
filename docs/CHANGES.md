@@ -1,9 +1,19 @@
-# Journal des corrections (audit de la config)
+# Journal des modifications
 
-Ce document résume les corrections apportées lors de l'audit. Les identifiants (B1, B2…) renvoient
-au rapport d'audit.
+Ce document résume l'audit de la config, puis les évolutions qui ont suivi. Les identifiants
+(B1, B2…) renvoient au rapport d'audit.
 
-## Bugs corrigés
+| Version | Contenu |
+|---|---|
+| v1.3.0 | Corrections de l'audit (B1 à B16) |
+| v1.4.0 | Compilation Java et serveur LSP `jdtls` |
+| v1.5.0 (à tagger quand la CI est verte) | `Alt+R`, détection de PowerShell du Store, formatage stylua |
+
+---
+
+## v1.3.0 — Corrections de l'audit
+
+### Bugs corrigés
 
 | # | Problème | Correction | Fichiers |
 |---|---|---|---|
@@ -15,37 +25,98 @@ au rapport d'audit.
 | B6 | `startup.log` jamais écrit sur une machine neuve (dossier absent) | `mkdir -p` avant l'écriture | `utils/safe` |
 | B7 | Statusline : `ic`/`ix` (complétion en insertion) affichés « NORMAL » | Mode normalisé sur son 1er caractère ; `nt` = T-NORMAL | `core/statusline` |
 | B8 | Health « lazy loading » : ne trouvait jamais de déclencheur (`desc` absente) | Registre `on_demand.status()` | `core/on_demand`, `utils/health` |
-| B9 | Compilateur : syntaxe PowerShell envoyée à tous les OS, `pwsh` codé en dur ; `python` forcé même si seul `python3` existe ; `\`n` littéral dans une chaîne PowerShell simple ; ASM natif Windows tentait d'exécuter un exe jamais lié | `plan()`/`compose()` purs, adaptés au shell ; tests dédiés | `tools/compiler` |
+| B9 | Compilateur : syntaxe PowerShell envoyée à tous les OS, `pwsh` codé en dur ; `python` forcé même si seul `python3` existe ; `` `n `` littéral dans une chaîne PowerShell simple ; ASM natif Windows tentait d'exécuter un exe jamais lié | `plan()`/`compose()` purs, adaptés au shell ; tests dédiés | `tools/compiler` |
 | B10 | Autosave : timer `vim.defer_fn` arrêté sans être fermé à chaque frappe | Un timer libuv persistant par buffer, fermé au nettoyage ; `:AutosaveToggle` | `tools/autosave` |
 | B11 | `<leader>fR` : `find_command` (option Telescope) ignorée par Snacks → aucune exclusion ; `hidden`+`ignored` globaux ⇒ node_modules inclus | `exclude`, `hidden=false`/`ignored=false` pour la recherche disque et `ignored=false` pour files/grep | `utils/pickers`, `plugins/ui` |
 | B12 | `<C-a>` en mode visuel : `ggVG` ne sélectionnait pas tout le fichier | `<Esc>ggVG` | `core/keymaps` |
 | B13 | Esc simple remappé dans les terminaux Snacks (casse lazygit, fzf, vim imbriqué) | Mapping retiré : Snacks garde `Esc Esc` | `plugins/ui` |
 | B14 | Pandoc écrivait un `.html` à côté du Markdown | Fichier temporaire + `vim.ui.open` + stderr affiché | `tools/pandoc` |
 | B15 | `tempdir` toujours relocalisé sur Windows, même sans espace | Relocalisé uniquement si le chemin contient un espace | `utils/env` |
+| B16 | `<leader>fm` sans serveur LSP compatible : erreur brute « Format request failed, no matching language servers » | Vérification préalable des clients ; message clair en français | `core/keymaps` |
 
-## Qualité / dette
+### Qualité / dette
 
 - Logique extraite de `keymaps.lua` : `utils/pickers.lua`, `utils/theme.lua` (chemin du thème dupliqué avant).
 - `safe.fail()` ajouté ; `safe.call()` renvoie le message d'erreur.
 - `treesitter` : groupes d'autocmds, buffers spéciaux ignorés pour le folding.
 - Options ajoutées : `undofile`, `splitright/splitbelow`, `signcolumn`, `inccommand`, `breakindent`, `timeoutlen`, `mouse`.
 - Autocmds ajoutés : `checktime` (focus/terminal), rééquilibrage des splits.
-- CI : stylua épinglé, luacheck sur **tous** les fichiers, liste des specs Windows générée, matrice `nightly`/`stable`
-  (la config exige 0.12+), `permissions: contents: read`.
+- CI : stylua épinglé (v2.0.2), luacheck sur **tous** les fichiers, liste des specs Windows générée, matrice
+  `nightly`/`stable` (la config exige 0.12+), `permissions: contents: read`.
 - Makefile : `fmt-check` (sans modification) utilisé par `check`.
 - Docs : README, architecture et keymaps réalignés sur le code (plus de compteurs de tests figés).
 
-## Ce qui n'a PAS pu être vérifié (à tester sur votre machine)
+---
 
-Neovim n'était pas disponible dans l'environnement d'audit. Ont été vérifiés : la syntaxe de tous les `.lua`,
-la logique pure du compilateur, d'`env`, de la statusline et de `core.on_demand` (via un faux `vim`).
-**Non exécutés** : le démarrage réel, Snacks/blink/gitsigns, `stylua --check`, `luacheck`, la CI.
+## v1.4.0 — Java
 
-1. Lancer `make fmt` une fois (le formatage a été écrit à la main, selon `.stylua.toml`).
-2. `make check` puis `make test`.
-3. Ouvrir `nvim` **sans argument**, puis `:CheckConfig` : aucune erreur « Setup failure », blink « chargé »,
-   capabilities « de blink.cmp ».
-4. Vérifier `<leader>fR` / `<leader>fD` sur vos disques (options `exclude`/`hidden`/`ignored` de Snacks).
-5. Vérifier F5/F6 sur C, C++, Python (et ASM via WSL) ; l'apostrophe PowerShell du chemin WSL est le point à surveiller.
-6. Les clés blink (`snippet_forward`, `fuzzy.implementation = 'rust'`) et `blink.lib` n'ont pas été modifiées :
-   l'API de la version épinglée n'a pas pu être consultée.
+| # | Évolution | Détail | Fichiers |
+|---|---|---|---|
+| J1 | Compilation Java automatique | Le dossier le plus proche du fichier décide : `pom.xml` → Maven (`mvnw` sinon `mvn`, `exec:java`), `build.gradle[.kts]` / `settings.gradle[.kts]` → Gradle (`gradlew` sinon `gradle`), sinon `javac` standard. | `tools/compiler` |
+| J2 | Mode `javac` standard | Racine des sources déduite de la ligne `package` (`src/`, sortie `bin/` si présent, sinon `out/`) ; si le package ne correspond pas au dossier, tous les `.java` du dossier sont compilés avec un avertissement ; BOM UTF-8 toléré. | `tools/compiler` |
+| J3 | Classe sans `main` | F6 / Alt+R compilent seulement et préviennent, au lieu d'échouer à l'exécution. | `tools/compiler` |
+| J4 | Serveur LSP Java | `jdtls` ajouté au registre ; le health vérifie `javac`, `java`, `mvn`, `gradle`. | `lsp/registry`, `utils/health` |
+| J5 | Tests | 17 tests Java (système de fichiers simulé) dans `compiler_spec.lua`. | `tests/compiler_spec` |
+
+### Installer `jdtls` sous Windows
+
+Prérequis : un JDK 21 ou plus, et Python 3 dans le PATH. L'archive fournit déjà `jdtls.bat`
+(inutile de créer un wrapper) :
+
+```powershell
+$dest = "C:\Tools\jdtls"
+New-Item -ItemType Directory -Force $dest | Out-Null
+curl.exe -L --retry 5 --retry-delay 3 -C - -o "$env:TEMP\jdtls.tar.gz" "https://download.eclipse.org/jdtls/snapshots/jdt-language-server-latest.tar.gz"
+tar -xzf "$env:TEMP\jdtls.tar.gz" -C $dest
+# Puis ajouter C:\Tools\jdtls\bin au PATH utilisateur et rouvrir TOUS les terminaux
+```
+
+Notes :
+- Le `jdtls.bat` fourni se termine par `pause`. Il est recommandé de retirer cette ligne : Neovim lance
+  jdtls en arrière-plan, sans console.
+- Sans marqueur de projet (`pom.xml`, `build.gradle`, `.git`…), jdtls répond
+  « *is a non-project file, only syntax errors are reported* » : le formatage et la compilation
+  fonctionnent, mais pas les diagnostics complets. Un `git init` à la racine des sources suffit.
+
+---
+
+## v1.5.0 — Raccourci, shell et formatage
+
+| # | Problème / évolution | Correction | Fichiers |
+|---|---|---|---|
+| B17 | Sous Windows, `pwsh` installé via le Store (alias MSIX, `…\WindowsApps\…`) échappe à `executable()` : le shell retombait sur `cmd.exe`. Régression **révélée** par le passage de `'pwsh'` codé en dur à `vim.o.shell` (B9). | Repli sur `where.exe pwsh` quand `executable()` échoue | `utils/env` |
+| K1 | Raccourci de compilation | `<F5>` → `<A-r>` (compiler et exécuter) ; `<F6>` inchangé (compiler seulement) | `tools/compiler`, tests, docs |
+| K2 | CI « lint » en échec | Formatage `stylua --check` : appliquer `make fmt` (stylua v2.0.2), puis `make check` | tout le code Lua |
+| K3 | Fins de ligne CRLF/LF sous Windows (changements fantômes dans `.editorconfig`, `.luacheckrc`, …) | `.gitattributes` (`* text=auto`) ; `git restore` des fichiers concernés | `.gitattributes` |
+
+---
+
+## Vérifié sur la machine de l'auteur
+
+Windows, Neovim 0.12.5, PowerShell 7.7.0-rc.1, `:checkhealth monprofil` :
+
+- Aucun échec de chargement ni « Setup failure » ; blink « chargé et configuré » ; LSP initialisé avec
+  les capabilities de blink.cmp.
+- Chargement : 320 ms ; gitsigns, quicker et tiny-inline-diagnostic chargés ; autopairs en attente
+  d'`InsertEnter` (normal).
+- `jdtls`, `javac`, `java` détectés.
+- Compilation et exécution d'un fichier Java avec package (`metier.TestCompte`) dans un terminal PowerShell.
+
+## Reste à vérifier
+
+Neovim n'était pas disponible dans l'environnement d'audit : le code a été validé par analyse
+syntaxique et par des tests de la logique pure (faux `vim`), pas exécuté de bout en bout.
+
+1. `make fmt`, puis `make check` et `make test` ; CI verte avant de poser `v1.5.0`.
+2. `Shell : pwsh (pwsh)` dans `:checkhealth monprofil` après le correctif B17.
+3. `<A-r>` / `<F6>` sur C, C++, Python, Java ; ASM via WSL (l'apostrophe PowerShell du chemin WSL est
+   le point à surveiller).
+4. Java avec un vrai `pom.xml` ou `build.gradle` (Maven/Gradle ne sont pas installés sur la machine de
+   test) : la détection est couverte par des tests simulés uniquement. Pour Gradle, seules les classes du
+   projet sont sur le classpath (pas les dépendances) : utiliser `gradle run` pour une application avec
+   bibliothèques.
+5. `<leader>fm` sur un fichier Java une fois jdtls attaché.
+6. `<leader>fR` / `<leader>fD` sur vos disques (options `exclude`/`hidden`/`ignored` de Snacks) et
+   `Esc Esc` pour quitter le mode terminal.
+7. Les clés blink (`snippet_forward`, `fuzzy.implementation = 'rust'`) et `blink.lib` n'ont pas été
+   modifiées : l'API de la version épinglée n'a pas pu être consultée.
