@@ -99,7 +99,12 @@ end
 --- Idempotent : un même `name` n'est enregistré qu'une seule fois.
 --- @param event string|string[]  Événement(s) déclencheur(s)
 --- @param plugins string[]       URLs des plugins à charger
---- @param opts? { name?: string, setup?: fun(), replay?: boolean, pattern?: string|string[], add?: fun(plugins: string[]) }
+--- @param opts? table Options :
+---   name?    string                  identifiant (défaut : URLs jointes)
+---   setup?   fun()                   exécuté après le chargement du plugin
+---   replay?  boolean                 rejouer l'événement (défaut : true)
+---   pattern? string|string[]         filtre de l'autocmd (ex. événement User)
+---   add?     fun(plugins: string[])  remplace vim.pack.add (tests)
 --- @return OnDemandGroup
 function M.on(event, plugins, opts)
   opts = opts or {}
