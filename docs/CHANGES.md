@@ -7,7 +7,8 @@ Ce document résume l'audit de la config, puis les évolutions qui ont suivi. Le
 |---|---|
 | v1.3.0 | Corrections de l'audit (B1 à B16) |
 | v1.4.0 | Compilation Java et serveur LSP `jdtls` |
-| v1.5.0 (à tagger quand la CI est verte) | `Alt+R`, détection de PowerShell du Store, formatage stylua |
+| v1.5.0 | `Alt+R`, détection de PowerShell du Store, formatage stylua |
+| v1.5.1 | Correctif lint : `luacheck` (ligne trop longue) |
 
 ---
 
@@ -90,6 +91,13 @@ Notes :
 | K3 | Fins de ligne CRLF/LF sous Windows (changements fantômes dans `.editorconfig`, `.luacheckrc`, …) | `.gitattributes` (`* text=auto`) ; `git restore` des fichiers concernés | `.gitattributes` |
 
 ---
+
+
+## v1.5.1 — Correctif lint
+
+| # | Problème | Correction | Fichiers |
+|---|---|---|---|
+| K4 | La CI « lint » échouait : `luacheck` limite aussi les **commentaires** à 120 colonnes (`core/on_demand.lua`, 124). `v1.5.0` a été posé avant que la CI soit verte. | Commentaire `@param` réparti sur plusieurs lignes | `core/on_demand` |
 
 ## Vérifié sur la machine de l'auteur
 
