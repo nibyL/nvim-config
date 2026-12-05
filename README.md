@@ -108,8 +108,7 @@ For more details, see [docs/architecture.md](docs/architecture.md).
   - The command syntax follows the terminal's shell (PowerShell, cmd.exe, POSIX).
 - **`s` / `S`** — Leap motion (fast navigation)
 - **`Alt+h/j/k/l`** — Window navigation (normal, insert, terminal)
-
-For the full list, see [docs/keymaps.md](docs/keymaps.md).
+- **`<A-1> … <A-9>`** - Go to tab N (number shown in the tabline)
 
 ---
 

@@ -42,7 +42,7 @@ Leader key: **`<Space>`**
 | `<A-j>` | n, i, t | Move to bottom window |
 | `<A-k>` | n, i, t | Move to top window |
 | `<A-l>` | n, i, t | Move to right window |
-
+| `<A-1> … <A-9>`  | n | Go to tab N (number shown in the tabline) |
 ---
 
 ## Editing

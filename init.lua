@@ -95,6 +95,7 @@ local TOOL_MODULES = {
   'tools.compiler',
   'tools.leap',
   'tools.pandoc',
+  'core.tabline'
 }
 
 -- ----------------------------------------------------------------------------

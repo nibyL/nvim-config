@@ -111,6 +111,14 @@ end, { desc = 'Changer dossier (tous disques)' })
 map('n', 'L', '<cmd>bnext<CR>', { desc = 'Buffer suivant' })
 map('n', 'H', '<cmd>bprevious<CR>', { desc = 'Buffer précédent' })
 
+
+-- Aller directement à l'onglet N (numéro affiché dans la tabline)
+for index = 1, 9 do
+  map('n', '<A-' .. index .. '>', function()
+    require('core.tabline').goto_index(index)
+  end, { desc = 'Aller à l’onglet ' .. index })
+end
+
 -- ============================================================================
 -- FERMETURE PROPRE (buffer, fenêtre ou terminal)
 -- ============================================================================
