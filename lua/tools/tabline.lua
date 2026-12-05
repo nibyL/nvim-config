@@ -1,15 +1,19 @@
 -- ============================================================================
 -- TABLINE NATIVE (onglets = buffers listés, style éditeur classique)
 -- ============================================================================
--- Aucun plugin : rendue par `require('core.tabline').render()` via `%!v:lua`.
+-- Aucun plugin : rendue par `require('tools.tabline').render()` via `%!v:lua`.
 --   - un onglet par buffer listé (même ordre que H / L : :bnext / :bprevious) ;
---   - numéro d'onglet (Alt+1 … Alt+9), marqueur ● si modifié ;
+--   - numéro d'onglet (Ctrl/Alt+1 … 9), marqueur ● si modifié ;
 --   - noms identiques → « dossier/nom » ;
 --   - trop d'onglets : fenêtre glissante autour du buffer courant (‹ … ›) ;
---   - si vous utilisez aussi les onglets natifs de Neovim (:tabnew, gt), un
---     indicateur « TAB 2/3 » apparaît à droite.
+--   - indicateur « TAB 2/3 » si vous utilisez les onglets natifs (:tabnew, gt) ;
+--   - clic gauche : sélectionne l'onglet ; clic molette : le ferme ;
+--   - Ctrl/Alt+0 : dernier onglet ; `:Tab 12` : n'importe quel numéro ;
+--   - close_all() : ferme tous les onglets (Ctrl+Shift+Z / Alt+Shift+Q).
 -- Les fonctions `labels`, `item_width` et `window` sont pures (testables).
 -- ============================================================================
+
+-- luacheck: globals UserTabline
 
 local M = {}
 
@@ -205,11 +209,13 @@ local function render_tabline()
   for index = first, last do
     local selected = index == current_index
     local base = selected and 'UserTabSel' or 'UserTab'
+    -- %N@fonction@ … %X : région cliquable ; N = numéro de buffer
+    table.insert(parts, ('%%%d@v:lua.UserTabline.click@'):format(entries[index].bufnr))
     table.insert(parts, '%#' .. base .. '# ' .. index .. ' ' .. escape(texts[index]))
     if entries[index].modified then
       table.insert(parts, '%#' .. (selected and 'UserTabModSel' or 'UserTabMod') .. '# ●')
     end
-    table.insert(parts, '%#' .. base .. '# ')
+    table.insert(parts, '%#' .. base .. '# %X')
   end
   if last < #entries then
     table.insert(parts, '%#UserTabFill# ›')
@@ -235,15 +241,105 @@ end
 -- NAVIGATION
 -- ============================================================================
 
+--- Les onglets s'ouvrent dans une fenêtre d'édition : si le focus est dans
+--- l'explorateur, un picker ou un terminal, on n'y charge pas le fichier.
+local function focus_editor_window()
+  if vim.bo.buftype == '' then
+    return
+  end
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    local buf = vim.api.nvim_win_get_buf(win)
+    if vim.bo[buf].buftype == '' and vim.api.nvim_win_get_config(win).relative == '' then
+      vim.api.nvim_set_current_win(win)
+      return
+    end
+  end
+end
+
+local function show(bufnr)
+  focus_editor_window()
+  vim.api.nvim_set_current_buf(bufnr)
+end
+
 --- Aller à l'onglet numéro `index` (celui affiché dans la tabline).
 --- @param index integer
 function M.goto_index(index)
   local entry = listed_entries()[index]
   if entry then
-    vim.api.nvim_set_current_buf(entry.bufnr)
+    show(entry.bufnr)
   end
 end
 
-vim.o.tabline = "%!v:lua.require'core.tabline'.render()"
+--- Aller au dernier onglet (utile au-delà de 9 onglets).
+function M.goto_last()
+  local entries = listed_entries()
+  local entry = entries[#entries]
+  if entry then
+    show(entry.bufnr)
+  end
+end
+
+--- Fermer tous les onglets (buffers listés ; les terminaux sont conservés).
+--- Propose d'enregistrer les fichiers modifiés.
+function M.close_all()
+  local entries = listed_entries()
+
+  local modified = {}
+  for _, entry in ipairs(entries) do
+    if entry.modified and entry.buftype ~= 'terminal' then
+      local name = entry.name ~= '' and vim.fn.fnamemodify(entry.name, ':t') or '[No Name]'
+      table.insert(modified, name)
+    end
+  end
+
+  if #modified > 0 then
+    local list = table.concat(modified, '\n')
+    local message = ('%d fichier(s) modifié(s) :\n%s'):format(#modified, list)
+    local choices = '&Enregistrer tout\n&Ignorer les modifications\n&Annuler'
+    local choice = vim.fn.confirm(message, choices, 3)
+    if choice == 1 then
+      vim.cmd('silent! wall')
+    elseif choice ~= 2 then
+      return
+    end
+  end
+
+  focus_editor_window()
+  vim.cmd('enew!')
+  local keep = vim.api.nvim_get_current_buf()
+  for _, entry in ipairs(entries) do
+    if entry.bufnr ~= keep and entry.buftype ~= 'terminal' then
+      pcall(vim.api.nvim_buf_delete, entry.bufnr, { force = true })
+    end
+  end
+end
+
+-- ============================================================================
+-- SOURIS
+-- ============================================================================
+
+--- Gestionnaire de clics : clic gauche = sélectionner, clic molette = fermer
+--- (avec confirmation si le fichier est modifié).
+--- @param bufnr integer
+--- @param button string  'l', 'm' ou 'r'
+function M.click(bufnr, _, button)
+  if not vim.api.nvim_buf_is_valid(bufnr) then
+    return
+  end
+  if button == 'l' then
+    show(bufnr)
+  elseif button == 'm' then
+    pcall(vim.cmd, 'confirm bdelete ' .. bufnr)
+  end
+end
+
+-- Neovim appelle le gestionnaire par son NOM : il doit être global.
+UserTabline = { click = M.click }
+
+vim.api.nvim_create_user_command('Tab', function(opts)
+  M.goto_index(tonumber(opts.args))
+end, { nargs = 1, desc = 'Aller à l’onglet N (ex. :Tab 12)' })
+
+vim.o.tabline = "%!v:lua.require'tools.tabline'.render()"
 
 return M

@@ -385,7 +385,7 @@ function M.check()
     'core.keymaps',
     'core.autocmds',
     'core.statusline',
-    'core.tabline',
+    'tools.tabline',
     'core.on_demand',
     'plugins.init',
     'plugins.ui',

@@ -43,6 +43,9 @@ Leader key: **`<Space>`**
 | `<A-k>` | n, i, t | Move to top window |
 | `<A-l>` | n, i, t | Move to right window |
 | `<A-1> … <A-9>`  | n | Go to tab N (number shown in the tabline) |
+| `<C-1>` … `<C-9>` / `<A-1>` … `<A-9>` | n | Go to tab N (Ctrl needs a terminal that sends it) |
+| `<C-0>` / `<A-0>` | n | Go to the last tab (`:Tab N` for any number) |
+| `<C-S-z>` / `<A-Q>` | n | Close all tabs (asks to save modified files) |
 ---
 
 ## Editing

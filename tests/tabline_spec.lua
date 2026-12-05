@@ -5,8 +5,8 @@ if not _G.describe then
   return
 end
 
-describe('core.tabline', function()
-  local tabline = require('core.tabline')
+describe('tools.tabline', function()
+  local tabline = require('tools.tabline')
 
   local function len(text)
     return #text
@@ -17,7 +17,7 @@ describe('core.tabline', function()
   end)
 
   it('tabline option calls render through v:lua', function()
-    assert.is_truthy(vim.o.tabline:find('core.tabline', 1, true))
+    assert.is_truthy(vim.o.tabline:find('tools.tabline', 1, true))
     assert.is_truthy(vim.o.tabline:find('render()', 1, true))
   end)
 
@@ -115,6 +115,37 @@ describe('core.tabline', function()
       local before = vim.api.nvim_get_current_buf()
       tabline.goto_index(999)
       assert.are.equal(before, vim.api.nvim_get_current_buf())
+    end)
+    it('goto_last jumps to the last listed buffer', function()
+      local original = vim.api.nvim_get_current_buf()
+      local created = vim.api.nvim_create_buf(true, false)
+
+      tabline.goto_last()
+      assert.are.equal(created, vim.api.nvim_get_current_buf())
+
+      vim.api.nvim_set_current_buf(original)
+      vim.api.nvim_buf_delete(created, { force = true })
+    end)
+
+    it('makes every tab clickable through a global handler', function()
+      assert.are.equal('function', type(_G.UserTabline.click))
+      assert.is_truthy(tabline.render():find('@v:lua.UserTabline.click@', 1, true))
+    end)
+
+    it('left click selects a tab, middle click closes it', function()
+      local original = vim.api.nvim_get_current_buf()
+      local created = vim.api.nvim_create_buf(true, false)
+
+      tabline.click(created, 1, 'l', '')
+      assert.are.equal(created, vim.api.nvim_get_current_buf())
+
+      vim.api.nvim_set_current_buf(original)
+      tabline.click(created, 1, 'm', '')
+      assert.is_false(vim.api.nvim_buf_is_valid(created) and vim.fn.buflisted(created) == 1)
+    end)
+
+    it('registers the :Tab command', function()
+      assert.are.equal(2, vim.fn.exists(':Tab'))
     end)
   end)
 end)

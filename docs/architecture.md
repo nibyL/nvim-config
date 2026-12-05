@@ -14,7 +14,7 @@ This configuration follows a **modular, criticality-tiered architecture**.
 - `core.autocmds` — General autocommands
 - `core.statusline` — Native statusline (`render()` called through `v:lua`)
 - `core.on_demand` — Event-driven plugin loading
-- `core.tabline` - native tabline, one tab per listed buffer
+- `tools.tabline` - native tabline, one tab per listed buffer
 
 If any of these fails, Neovim **refuses to start** and writes the error to `stdpath('log')/startup.log`
 (the directory is created if it does not exist yet).
