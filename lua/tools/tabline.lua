@@ -3,12 +3,12 @@
 -- ============================================================================
 -- Aucun plugin : rendue par `require('tools.tabline').render()` via `%!v:lua`.
 --   - un onglet par buffer listé (même ordre que H / L : :bnext / :bprevious) ;
---   - numéro d'onglet (Ctrl/Alt+1 … 9), marqueur ● si modifié ;
+--   - numéro d'onglet (Alt+1 … 9), marqueur ● si modifié ;
 --   - noms identiques → « dossier/nom » ;
 --   - trop d'onglets : fenêtre glissante autour du buffer courant (‹ … ›) ;
 --   - indicateur « TAB 2/3 » si vous utilisez les onglets natifs (:tabnew, gt) ;
 --   - clic gauche : sélectionne l'onglet ; clic molette : le ferme ;
---   - Ctrl/Alt+0 : dernier onglet ; `:Tab 12` : n'importe quel numéro ;
+--   - Alt+0 : dernier onglet ; `:Tab 12` : n'importe quel numéro ;
 --   - close_all() : ferme tous les onglets (Ctrl+Shift+Z / Alt+Shift+Q).
 -- Les fonctions `labels`, `item_width` et `window` sont pures (testables).
 -- ============================================================================

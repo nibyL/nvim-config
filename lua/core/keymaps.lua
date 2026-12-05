@@ -112,20 +112,15 @@ map('n', 'L', '<cmd>bnext<CR>', { desc = 'Buffer suivant' })
 map('n', 'H', '<cmd>bprevious<CR>', { desc = 'Buffer précédent' })
 
 -- Aller directement à l'onglet N (numéro affiché dans la tabline)
--- Onglets (tabline) : Ctrl+N si le terminal le transmet, Alt+N en secours
 for index = 1, 9 do
-  local function goto_tab()
+  map('n', '<A-' .. index .. '>', function()
     require('tools.tabline').goto_index(index)
-  end
-  map('n', '<C-' .. index .. '>', goto_tab, { desc = 'Aller à l’onglet ' .. index })
-  map('n', '<A-' .. index .. '>', goto_tab, { desc = 'Aller à l’onglet ' .. index })
+  end, { desc = 'Aller à l’onglet ' .. index })
 end
 
-local function goto_last_tab()
+map('n', '<A-0>', function()
   require('tools.tabline').goto_last()
-end
-map('n', '<C-0>', goto_last_tab, { desc = 'Aller au dernier onglet' })
-map('n', '<A-0>', goto_last_tab, { desc = 'Aller au dernier onglet' })
+end, { desc = 'Aller au dernier onglet' })
 
 -- Tout fermer : Ctrl+Shift+Z (terminaux compatibles), Alt+Shift+Q en secours
 local function close_all_tabs()

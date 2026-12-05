@@ -106,12 +106,10 @@ describe('Keymaps', function()
     assert.is_not_equal('', vim.fn.maparg('<F6>', 'n'), 'Missing keymap: F6')
   end)
 
-  it('Ctrl+1..9 and Alt+1..9 jump to a tab', function()
-    for index = 1, 9 do
-      for _, prefix in ipairs({ 'C', 'A' }) do
-        local lhs = '<' .. prefix .. '-' .. index .. '>'
-        assert.is_not_equal('', vim.fn.maparg(lhs, 'n'), 'Missing keymap: ' .. lhs)
-      end
+  it('Alt+1..9 jump to a tab, Alt+0 to the last one', function()
+    for index = 0, 9 do
+      local lhs = '<A-' .. index .. '>'
+      assert.is_not_equal('', vim.fn.maparg(lhs, 'n'), 'Missing keymap: ' .. lhs)
     end
   end)
 end)
