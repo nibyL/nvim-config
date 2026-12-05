@@ -21,12 +21,16 @@ end
 local function save()
   local file = history_file()
   pcall(vim.fn.mkdir, vim.fn.fnamemodify(file, ':h'), 'p')
-  pcall(vim.fn.writefile, history, file, 's')
+  pcall(vim.fn.writefile, history, file)
 end
 
 -- Ajouter le dossier en tête
 local function add(dir)
   dir = vim.fs.normalize(vim.fn.fnamemodify(dir, ':p'))
+
+  if history[1] == dir then
+    return -- déjà en tête : rien à écrire
+  end
 
   history = vim.tbl_filter(function(v)
     return v ~= dir
