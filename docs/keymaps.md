@@ -34,7 +34,7 @@ Leader key: **`<Space>`**
 
 ---
 
-## Windows
+## Windows & Tabs
 
 | Keymap | Mode | Action |
 |---|---|---|
@@ -42,21 +42,16 @@ Leader key: **`<Space>`**
 | `<A-j>` | n, i, t | Move to bottom window |
 | `<A-k>` | n, i, t | Move to top window |
 | `<A-l>` | n, i, t | Move to right window |
-| `<A-1> … <A-9>`  | n | Go to tab N (number shown in the tabline) |
-| `<C-1>` … `<C-9>` / `<A-1>` … `<A-9>` | n | Go to tab N (Ctrl needs a terminal that sends it) |
-| `<C-0>` / `<A-0>` | n | Go to the last tab (`:Tab N` for any number) |
-| `<C-S-z>` / `<A-Q>` | n | Close all tabs (asks to save modified files) |
----
 
-## Editing
+The tabline shows one tab per listed buffer (same order as `H` / `L`).
 
 | Keymap | Mode | Action |
 |---|---|---|
-| `<C-a>` | n, i, x, s | Select all file |
-| `<leader>/` | n | Comment line |
-| `<leader>/` | v | Comment selection |
-| `s` | n, x, o | Leap motion (current window) |
-| `S` | n | Leap to another window |
+| `<A-1>` … `<A-9>` | n | Go to tab N (number shown in the tabline) |
+| `<A-0>` | n | Go to the last tab (`:Tab N` for any number) |
+| `<C-S-z>` / `<A-Q>` | n | Close all tabs (asks to save modified files); `<C-S-z>` only works if the terminal sends it |
+| Left click | mouse | Select the tab |
+| Middle click | mouse | Close the tab (asks first if modified) |
 
 ---
 
@@ -87,7 +82,8 @@ Leader key: **`<Space>`**
 | `<A-r>` | n | Compile & Run current file |
 | `<F6>` | n | Compile only |
 
-Supported: .c, .cpp, .asm, .py, .java (Maven, Gradle or plain javac, detected from the project). (automatic native/WSL detection; the command matches the terminal's shell: PowerShell, cmd.exe or POSIX).
+Supported: `.c`, `.cpp`, `.asm`, `.py`, `.java`. Native tools or WSL are detected automatically, Java projects (Maven, Gradle or plain `javac`) from the nearest build file, and the command matches the terminal's shell (PowerShell, cmd.exe or POSIX).
+For Python, `<F6>` only byte-compiles (`py_compile`).
 For Python, `<F6>` only byte-compiles (`py_compile`).
 
 ---
@@ -123,5 +119,6 @@ For Python, `<F6>` only byte-compiles (`py_compile`).
 | `:CheckConfig` | Open custom health check |
 | `:checkhealth monprofil` | Same as above (native command) |
 | `:AutosaveToggle` | Enable/disable autosave |
+| `:Tab N` | Go to tab number N |
 
 ---

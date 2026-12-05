@@ -14,7 +14,6 @@ This configuration follows a **modular, criticality-tiered architecture**.
 - `core.autocmds` — General autocommands
 - `core.statusline` — Native statusline (`render()` called through `v:lua`)
 - `core.on_demand` — Event-driven plugin loading
-- `tools.tabline` - native tabline, one tab per listed buffer
 
 If any of these fails, Neovim **refuses to start** and writes the error to `stdpath('log')/startup.log`
 (the directory is created if it does not exist yet).
@@ -39,6 +38,7 @@ If any fails, Neovim starts with an error notification and records it in `:check
 - `tools.compiler` — Alt+R / F6 compilation
 - `tools.leap` — Leap motion
 - `tools.pandoc` — Markdown preview
+- `tools.tabline` — Native tabline: one clickable tab per listed buffer (`Alt+1…9`, `Alt+0`, `:Tab N`, close-all)
 
 If any fails, Neovim starts without that feature.
 
@@ -131,7 +131,25 @@ Behaviour:
 - **ASM**: `nasm -f elf64` + `ld` on Linux or through WSL; assemble-only with native `nasm` on Windows.
 - **Python**: `python3`/`python`. Alt+R runs the script, F6 only byte-compiles it.
 - **Java**: nearest build file wins: pom.xml → Maven (mvnw/mvn, exec:java), build.gradle(.kts) → Gradle (gradlew/gradle), otherwise javac with the source root deduced from the package line (out/ or bin/). A class without main is only compiled.
+
 ---
+
+
+## Tabline (`tools/tabline.lua`)
+
+A native tabline (no plugin), in the same spirit as the statusline: `render()` is called through
+`%!v:lua` and wrapped in a `pcall`.
+
+- One tab per **listed buffer**, in the same order as `H` / `L` (`:bnext` / `:bprevious`).
+- `labels`, `item_width` and `window` are **pure** functions (tested without Neovim state):
+  duplicate names get their parent folder, and when tabs overflow a sliding window keeps the
+  current tab visible with `‹` / `›` markers.
+- Native Neovim tab pages still work; a `TAB n/m` indicator appears when there is more than one.
+- Mouse: each tab is a clickable region (`%N@v:lua.UserTabline.click@ … %X`). Neovim calls the
+  handler **by name**, which is why `UserTabline` is a global (declared for luacheck).
+- Tabs always open in an **editing window**: if the focus is in the explorer, a picker or a
+  terminal, the focus first moves to a normal window.
+- It lives in `tools/` (optional tier): a rendering failure must never prevent editing.
 
 ## Design decisions
 

@@ -9,6 +9,7 @@ Ce document résume l'audit de la config, puis les évolutions qui ont suivi. Le
 | v1.4.0 | Compilation Java et serveur LSP `jdtls` |
 | v1.5.0 | `Alt+R`, détection de PowerShell du Store, formatage stylua |
 | v1.5.1 | Correctif lint : `luacheck` (ligne trop longue) |
+| v1.6.0 | Tabline native cliquable, démarrage allégé |
 
 ---
 
@@ -101,30 +102,25 @@ Notes :
 
 ## Vérifié sur la machine de l'auteur
 
-Windows, Neovim 0.12.5, PowerShell 7.7.0-rc.1, `:checkhealth monprofil` :
+Windows, Neovim 0.12.5, PowerShell 7.7.0-rc.1 :
 
-- Aucun échec de chargement ni « Setup failure » ; blink « chargé et configuré » ; LSP initialisé avec
-  les capabilities de blink.cmp.
-- Chargement : 320 ms ; gitsigns, quicker et tiny-inline-diagnostic chargés ; autopairs en attente
-  d'`InsertEnter` (normal).
-- `jdtls`, `javac`, `java` détectés.
+- `:checkhealth monprofil` : aucun échec de chargement ni « Setup failure » ; blink chargé ; LSP avec les
+  capabilities de blink.cmp ; `jdtls`, `javac`, `java` détectés.
 - Compilation et exécution d'un fichier Java avec package (`metier.TestCompte`) dans un terminal PowerShell.
+- CI verte (lint + tests Ubuntu, Windows, macOS ; Neovim nightly et stable).
+- Tabline native et raccourcis `Alt+N` en usage réel.
 
 ## Reste à vérifier
 
 Neovim n'était pas disponible dans l'environnement d'audit : le code a été validé par analyse
 syntaxique et par des tests de la logique pure (faux `vim`), pas exécuté de bout en bout.
 
-1. `make fmt`, puis `make check` et `make test` ; CI verte avant de poser `v1.5.0`.
-2. `Shell : pwsh (pwsh)` dans `:checkhealth monprofil` après le correctif B17.
-3. `<A-r>` / `<F6>` sur C, C++, Python, Java ; ASM via WSL (l'apostrophe PowerShell du chemin WSL est
-   le point à surveiller).
-4. Java avec un vrai `pom.xml` ou `build.gradle` (Maven/Gradle ne sont pas installés sur la machine de
-   test) : la détection est couverte par des tests simulés uniquement. Pour Gradle, seules les classes du
-   projet sont sur le classpath (pas les dépendances) : utiliser `gradle run` pour une application avec
-   bibliothèques.
-5. `<leader>fm` sur un fichier Java une fois jdtls attaché.
-6. `<leader>fR` / `<leader>fD` sur vos disques (options `exclude`/`hidden`/`ignored` de Snacks) et
-   `Esc Esc` pour quitter le mode terminal.
-7. Les clés blink (`snippet_forward`, `fuzzy.implementation = 'rust'`) et `blink.lib` n'ont pas été
+1. Temps de démarrage après les correctifs P1 et P2 (`NVIM_PROFILE=1`, puis `:messages`).
+2. Clic gauche et clic molette sur la tabline ; `Alt+Shift+Q` ; `Ctrl+Shift+Z` (dépend du terminal).
+3. Java avec un vrai `pom.xml` ou `build.gradle` (Maven/Gradle ne sont pas installés sur la machine de
+   test). Pour Gradle, seules les classes du projet sont sur le classpath : utiliser `gradle run` pour une
+   application avec bibliothèques.
+4. `<leader>fR` / `<leader>fD` sur vos disques (options `exclude`/`hidden`/`ignored` de Snacks).
+5. ASM via WSL (l'apostrophe PowerShell du chemin WSL est le point à surveiller).
+6. Les clés blink (`snippet_forward`, `fuzzy.implementation = 'rust'`) et `blink.lib` n'ont pas été
    modifiées : l'API de la version épinglée n'a pas pu être consultée.
