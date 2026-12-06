@@ -4,11 +4,16 @@
 -- blink.cmp est chargé immédiatement (plugins/init.lua + plugins/blink.lua),
 -- donc ses capabilities sont disponibles de façon synchrone : plus d'attente
 -- de 2 s ni de repli « capacités par défaut » définitif.
+--
+-- L'initialisation est différée après le premier affichage, et la présence des
+-- binaires est mise en cache (voir lsp/availability.lua) : `:LspRescan` après
+-- avoir installé un serveur.
 -- ============================================================================
 
 local safe = require('utils.safe')
-local env = require('utils.env')
 local registry = require('lsp.registry')
+local overrides = require('lsp.overrides')
+local availability = require('lsp.availability')
 
 -- ----------------------------------------------------------------------------
 -- 1. CAPABILITIES
@@ -70,12 +75,34 @@ local function setup_keymaps()
 end
 
 -- ----------------------------------------------------------------------------
--- 3. OVERRIDES PAR SERVEUR
+-- 3. ACTIVATION DES SERVEURS (idempotente : rappelée par :LspRescan)
 -- ----------------------------------------------------------------------------
---- Un fichier lua/lsp/<name>.lua existe-t-il ? (évite de confondre « pas
---- d'override » — cas normal — avec une vraie erreur de chargement)
-local function has_override(name)
-  return #vim.api.nvim_get_runtime_file('lua/lsp/' .. name .. '.lua', false) > 0
+local function enable_servers()
+  local bins = {}
+  for _, srv in ipairs(registry) do
+    table.insert(bins, srv.bin)
+  end
+  local found = availability.resolve(bins)
+
+  local skipped = {}
+  for _, srv in ipairs(registry) do
+    -- Filtre : ne pas activer un serveur dont le binaire est absent
+    if not found[srv.bin] then
+      table.insert(skipped, srv.name)
+    else
+      local override, err = overrides.load(srv.name)
+      if err then
+        safe.fail('lsp.config:' .. srv.name, 'Overrides illisibles : ' .. err)
+      elseif override then
+        vim.lsp.config(srv.name, override)
+      end
+
+      vim.lsp.enable(srv.name)
+    end
+  end
+
+  -- Enregistre les serveurs non activés pour health.lua
+  vim.g._lsp_skipped = skipped
 end
 
 -- ----------------------------------------------------------------------------
@@ -92,31 +119,28 @@ local function init_lsp()
   vim.lsp.config('*', { capabilities = capabilities })
 
   setup_keymaps()
-
-  local skipped = {}
-
-  for _, srv in ipairs(registry) do
-    local name = srv.name
-
-    -- Filtre : ne pas activer un serveur dont le binaire est absent
-    if not env.find_executable(srv.bin) then
-      table.insert(skipped, name)
-    else
-      if has_override(name) then
-        local ok, override = pcall(require, 'lsp.' .. name)
-        if ok and type(override) == 'table' then
-          vim.lsp.config(name, override)
-        elseif not ok then
-          safe.fail('lsp.config:' .. name, 'Overrides illisibles : ' .. tostring(override))
-        end
-      end
-
-      vim.lsp.enable(name)
-    end
-  end
-
-  -- Enregistre les serveurs non activés pour health.lua
-  vim.g._lsp_skipped = skipped
+  enable_servers()
 end
 
-init_lsp()
+vim.api.nvim_create_user_command('LspRescan', function()
+  availability.clear()
+  if vim.g._lsp_initialized then
+    enable_servers()
+  else
+    init_lsp()
+  end
+
+  local skipped = vim.g._lsp_skipped or {}
+  local absent = #skipped > 0 and table.concat(skipped, ', ') or 'aucun'
+  local message = 'Serveurs LSP réanalysés. Absents : ' .. absent
+  vim.notify(message, vim.log.levels.INFO, { title = 'LSP' })
+end, { desc = 'Réanalyser les serveurs LSP installés (vide le cache des binaires)' })
+
+-- Après le premier affichage : l'écran apparaît sans attendre la recherche des
+-- binaires. vim.lsp.enable() s'attache aussi aux buffers déjà ouverts.
+vim.schedule(function()
+  local ok, err = pcall(init_lsp)
+  if not ok then
+    safe.fail('lsp.init', err)
+  end
+end)
