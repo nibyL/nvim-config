@@ -16,12 +16,26 @@ return function()
   -- --------------------------------------------------------------------------
   safe.call('plugins.ui:snacks', function()
     require('snacks').setup({
-      -- Le shell par défaut est `vim.o.shell` (configuré par utils.env).
-      -- On ne remplace PAS la touche <Esc> : Snacks utilise « Esc Esc » pour
-      -- quitter le mode terminal, ce qui laisse un <Esc> simple aux
-      -- applications TUI (lazygit, fzf, vim imbriqué, ...).
       terminal = {
         enabled = true,
+        win = {
+          keys = {
+            -- Esc simple → mode Normal, sauf pour les applications plein écran
+            -- (lazygit, fzf, nvim…) qui ont besoin du vrai <Esc>.
+            term_normal = {
+              '<esc>',
+              function(self)
+                if require('utils.terminal').runs_fullscreen_app(self.buf) then
+                  return '<esc>'
+                end
+                vim.cmd('stopinsert')
+              end,
+              mode = 't',
+              expr = true,
+              desc = 'Esc → mode Normal (sauf applications plein écran)',
+            },
+          },
+        },
       },
       picker = {
         enabled = true,

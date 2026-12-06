@@ -27,6 +27,11 @@ end
 
 map('n', '<leader>tt', toggle_terminal, { desc = 'Ouvrir/Masquer le terminal (bas)' })
 map({ 'n', 't' }, '<A-t>', toggle_terminal, { desc = 'Ouvrir/Masquer le terminal (bas)' })
+-- Esc → mode Normal dans tout terminal. Les terminaux Snacks ont leur propre
+-- version (plugins/ui.lua), qui prend le dessus dans leurs fenêtres.
+map('t', '<Esc>', function()
+  return require('utils.terminal').esc_keys(vim.api.nvim_get_current_buf())
+end, { expr = true, desc = 'Quitter le mode terminal (Esc)' })
 
 -- ============================================================================
 -- NAVIGATION ENTRE LES FENÊTRES
