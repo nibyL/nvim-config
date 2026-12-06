@@ -272,8 +272,23 @@ end
 -- ----------------------------------------------------------------------------
 -- SHELL
 -- ----------------------------------------------------------------------------
---- PowerShell 7+ / Preview. Les alias MSIX du Store (WindowsApps) échappent à
---- executable() : on vérifie la présence du fichier, sans lancer de processus.
+--- Noms contenus dans un dossier (liste vide si le dossier n'existe pas).
+local function list_dir(dir)
+  local names = {}
+  local handle = vim.uv.fs_scandir(dir)
+  while handle do
+    local name = vim.uv.fs_scandir_next(handle)
+    if not name then
+      break
+    end
+    names[#names + 1] = name
+  end
+  return names
+end
+
+--- PowerShell 7+ / Preview. Les alias MSIX du Store (WindowsApps) sont
+--- invisibles pour executable() et pour glob() (liens spéciaux) : on les repère
+--- en LISTANT le dossier, sans accéder au fichier ni lancer de processus.
 local function find_windows_pwsh()
   local pwsh = M.find_executable('pwsh', {
     'C:/Program Files/PowerShell/7/pwsh.exe',
@@ -284,8 +299,18 @@ local function find_windows_pwsh()
   end
 
   local apps = vim.fn.expand('$LOCALAPPDATA') .. '\\Microsoft\\WindowsApps'
-  if #vim.fn.glob(apps .. '\\Microsoft.PowerShell*\\pwsh.exe', false, true) > 0 then
-    return 'pwsh' -- nom nu : le chemin réel contient des espaces
+  for _, name in ipairs(list_dir(apps)) do
+    local lower = name:lower()
+    if lower == 'pwsh.exe' then
+      return 'pwsh' -- nom nu : le chemin réel contient des espaces
+    end
+    if lower:find('^microsoft%.powershell') then
+      for _, entry in ipairs(list_dir(apps .. '\\' .. name)) do
+        if entry:lower() == 'pwsh.exe' then
+          return 'pwsh'
+        end
+      end
+    end
   end
   return nil
 end
