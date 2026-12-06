@@ -10,7 +10,7 @@ Ce document résume l'audit de la config, puis les évolutions qui ont suivi. Le
 | v1.5.0 | `Alt+R`, détection de PowerShell du Store, formatage stylua |
 | v1.5.1 | Correctif lint : `luacheck` (ligne trop longue) |
 | v1.6.0 | Tabline native cliquable, démarrage allégé |
-
+| v1.7.1 | `Esc` quitte le mode terminal ; cache des binaires LSP ; correctifs de tests |
 ---
 
 ## v1.3.0 — Corrections de l'audit
@@ -100,7 +100,20 @@ Notes :
 |---|---|---|---|
 | K4 | La CI « lint » échouait : `luacheck` limite aussi les **commentaires** à 120 colonnes (`core/on_demand.lua`, 124). `v1.5.0` a été posé avant que la CI soit verte. | Commentaire `@param` réparti sur plusieurs lignes | `core/on_demand` |
 
+
+## v1.7.1 — Terminal, démarrage et tests
+
+| # | Problème / évolution | Correction | Fichiers |
+|---|---|---|---|
+| T1 | `Esc` ne quittait plus le mode terminal : le retrait de l'override (B13) avait rendu le comportement par défaut de Snacks (deux `Esc` en 200 ms). | `Esc` simple → mode Normal, **sauf** pour les applications plein écran lancées par Snacks (lazygit, fzf, nvim…) | `utils/terminal`, `plugins/ui`, `core/keymaps` |
+| T2 | 12 appels `executable()` ≈ 160 ms (10 à 15 ms chacun sous Windows) à chaque démarrage | Cache persistant des binaires LSP (invalidé si PATH/registre changent, 24 h) ; `:LspRescan` ; `lsp/overrides.lua` enfin utilisé | `lsp/availability`, `lsp/init` |
+| T3 | `blank_line_spec` : le curseur est ramené en colonne 3 en mode Normal | Assertion corrigée | `tests/blank_line_spec` |
+| T4 | `safe_fatal_spec` : chemin Windows non échappé dans le script enfant (`\U`, `\a`…) → enfant bloqué | `%q` + garde-fou `cq 97` | `tests/safe_fatal_spec` |
+
+
 ## Vérifié sur la machine de l'auteur
+
+
 
 Windows, Neovim 0.12.5, PowerShell 7.7.0-rc.1 :
 

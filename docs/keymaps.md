@@ -28,7 +28,7 @@ Leader key: **`<Space>`**
 |---|---|---|
 | `<leader>tt` | n | Toggle terminal (bottom split, Snacks) |
 | `<A-t>` | n, t | Toggle terminal (bottom split, Snacks) |
-| `<Esc><Esc>` | t | Leave terminal mode (Snacks default; a single `<Esc>` goes to the program) |
+| `<Esc>` | t | Leave terminal mode (passed through to full-screen apps started by Snacks: lazygit, fzf, nvim…) |
 
 > No `<leader>` mapping exists in terminal mode: `<Space>` is the leader and would delay every space typed in the shell.
 
@@ -122,5 +122,6 @@ For Python, `<F6>` only byte-compiles (`py_compile`).
 | `:checkhealth monprofil` | Same as above (native command) |
 | `:AutosaveToggle` | Enable/disable autosave |
 | `:Tab N` | Go to tab number N |
+| `:LspRescan` | Rescan installed language servers (clears the binary cache) |
 
 ---
