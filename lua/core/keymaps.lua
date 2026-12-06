@@ -60,6 +60,22 @@ map('n', '<C-a>', 'ggVG', { desc = 'Sélectionner tout le fichier' })
 map('i', '<C-a>', '<Esc>ggVG', { desc = 'Sélectionner tout le fichier' })
 map({ 'x', 's' }, '<C-a>', '<Esc>ggVG', { desc = 'Sélectionner tout le fichier' })
 
+-- <CR> en mode Normal : insère une ligne vide sous le curseur (l'indentation est
+-- appliquée au prochain passage en Insertion). Comportement natif conservé dans
+-- les buffers spéciaux (quickfix, aide, terminal, pickers…) et en lecture seule.
+map('n', '<CR>', function()
+  if vim.bo.buftype ~= '' or not vim.bo.modifiable or vim.bo.readonly then
+    local count = vim.v.count > 0 and tostring(vim.v.count) or ''
+    vim.api.nvim_feedkeys(count .. vim.keycode('<CR>'), 'n', false)
+    return
+  end
+  require('utils.blank_line').insert_below(vim.v.count1)
+end, { desc = 'Insérer une ligne vide sous le curseur' })
+
+-- Annuler / rétablir pendant l'insertion
+map('i', '<C-z>', '<C-o>u', { desc = 'Annuler (mode Insertion)' })
+map('i', '<C-y>', '<C-o><C-r>', { desc = 'Rétablir (mode Insertion)' })
+
 -- Commentaires (natif Neovim 0.10+)
 map('n', '<leader>/', 'gcc', { remap = true, desc = 'Commenter la ligne' })
 map('v', '<leader>/', 'gc', { remap = true, desc = 'Commenter la sélection' })

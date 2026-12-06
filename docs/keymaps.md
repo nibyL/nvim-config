@@ -72,7 +72,9 @@ The tabline shows one tab per listed buffer (same order as `H` / `L`).
 | `[d` | n | Previous diagnostic |
 | `]d` | n | Next diagnostic |
 | `<leader>fm` | n | Format buffer (LSP; warns if no server can format) |
-
+| `<CR>` | n | Insert an empty line below (indentation applied on the next insert); native behaviour in special buffers |
+| `<C-z>` | i | Undo (stays in insert mode) |
+| `<C-y>` | i | Redo (stays in insert mode) |
 ---
 
 ## Compilation

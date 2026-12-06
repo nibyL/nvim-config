@@ -112,4 +112,12 @@ describe('Keymaps', function()
       assert.is_not_equal('', vim.fn.maparg(lhs, 'n'), 'Missing keymap: ' .. lhs)
     end
   end)
+  it('<CR> is mapped in normal mode', function()
+    assert.is_not_equal('', vim.fn.maparg('<CR>', 'n'), 'Missing keymap: <CR>')
+  end)
+
+  it('Ctrl+Z / Ctrl+Y undo and redo in insert mode', function()
+    assert.is_not_equal('', vim.fn.maparg('<C-z>', 'i'), 'Missing keymap: <C-z>')
+    assert.is_not_equal('', vim.fn.maparg('<C-y>', 'i'), 'Missing keymap: <C-y>')
+  end)
 end)

@@ -82,7 +82,7 @@ loading it gained nothing and required a timing workaround.
 | `pickers` | Snacks pickers (project files, grep, disk-wide search) |
 | `health` | Custom `:checkhealth` implementation |
 | `directory_history` | Persistent directory history (`setup()`, `list()`, `pick()`) |
-
+| `blank_line` | `<CR>` in normal mode: blank line below, indentation applied on the next insert (lazy-loaded) |
 ---
 
 ## Strict fail-fast contract
