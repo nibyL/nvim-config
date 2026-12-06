@@ -20,7 +20,7 @@ describe('safe.require fatal contract', function()
 
     -- Script enfant : charge safe, tente un module fatal inexistant
     local child_script = table.concat({
-      "vim.opt.rtp:append('" .. vim.fn.getcwd() .. "')",
+      ('vim.opt.rtp:append(%q)'):format(vim.fs.normalize(vim.fn.getcwd())),
       "require('utils.safe').require('module.qui_nexiste_pas_12345', { mode = 'fatal' })",
       '-- Si on arrive ici, le contrat a échoué',
       "vim.cmd('cq 99')",
@@ -37,6 +37,9 @@ describe('safe.require fatal contract', function()
       'NONE',
       '-c',
       'luafile ' .. vim.fn.fnameescape(tmp_script),
+      -- Garde-fou : si le script plante avant `cq`, l'enfant ne doit pas rester bloqué
+      '-c',
+      'cq 97',
     }
 
     local _ = vim.fn.system(cmd)

@@ -34,7 +34,10 @@ describe('utils.blank_line', function()
     blank_line.insert_below(1)
     vim.api.nvim_exec_autocmds('InsertEnter', {})
     assert.are.same({ '    foo', '    ' }, current_lines())
-    assert.are.same({ 2, 4 }, cursor())
+    -- En mode Normal (le test), Neovim ramène le curseur sur le dernier
+    -- caractère (colonne 3) ; en vraie Insertion, il est placé en colonne 4.
+    assert.are.equal(2, cursor()[1])
+    assert.is_true(cursor()[2] >= 3)
   end)
 
   it('removes the indentation again when nothing was typed', function()
