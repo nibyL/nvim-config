@@ -26,8 +26,8 @@ Leader key: **`<Space>`**
 
 | Keymap | Mode | Action |
 |---|---|---|
-| `<leader>tt` | n | Toggle terminal (bottom split, Snacks) |
-| `<A-t>` | n, t | Toggle terminal (bottom split, Snacks) |
+| `<leader>tt` | n | Terminal: enter it if it is open elsewhere, otherwise toggle it |
+| `<A-t>` | n, t | Same (inside the terminal it hides it) |
 | `<Esc>` | t | Leave the terminal and go back to the code window in Normal mode (passed through to full-screen apps; `vim.g.terminal_esc_target = 'terminal'` keeps the old "stay in the terminal" behaviour) |
 | `<C-\><C-n>` | t | Terminal Normal mode (scroll and copy the output) |
 

@@ -12,6 +12,8 @@ Ce document résume l'audit de la config, puis les évolutions qui ont suivi. Le
 | v1.6.0 | Tabline native cliquable, démarrage allégé |
 | v1.7.1 | `Esc` quitte le mode terminal ; cache des binaires LSP ; correctifs de tests |
 | v1.8.0 | Maven rapide (javac direct), `Alt+R`/`F6` en insertion, `Esc` terminal fiabilisé |
+| v1.8.1 | `Esc` ramène dans le code en mode Normal ; formatage stylua |
+| v1.9.0 | `Alt+t` / `<leader>tt` : entrer dans le terminal s'il est visible, sinon le basculer |
 ---
 
 ## v1.3.0 — Corrections de l'audit
@@ -118,6 +120,13 @@ Notes :
 | M1 | `Alt+R` sur un projet Maven : plusieurs secondes (démarrage de Maven à chaque fois) | Voie rapide `javac` → `target/classes` si le pom n'a que des dépendances `test` ; sinon Maven (`mvnd` prioritaire) ; interrupteur `vim.g.java_maven_fast` | `tools/compiler` |
 | M2 | `Alt+R` / `F6` ne marchaient pas en mode Insertion | Sortie d'Insertion puis mapping Normal | `tools/compiler` |
 | T5 | `Esc` ne ramenait pas dans le code : il restait dans le mode Normal du terminal (T-NORMAL) | `Esc` → fenêtre de code en mode Normal ; mapping posé à chaque `TermEnter` (indépendant de Snacks) ; `vim.g.terminal_esc_target = 'terminal'` pour l'ancien comportement | `utils/terminal`, `core/keymaps` |
+
+
+## v1.9.0 — Touche terminal « focaliser puis basculer »
+
+| # | Évolution | Détail | Fichiers |
+|---|---|---|---|
+| U1 | `Alt+t` / `<leader>tt` fermaient le terminal même quand on n'y était pas | Terminal visible mais inactif → on y entre ; actif → on le masque ; absent → on l'ouvre. Les applications plein écran (lazygit…) sont ignorées ; un compteur (`2<A-t>`) garde le comportement Snacks | `utils/terminal`, `core/keymaps` |
 
 ## Vérifié sur la machine de l'auteur
 

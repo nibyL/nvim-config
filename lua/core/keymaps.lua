@@ -16,17 +16,11 @@ local map = vim.keymap.set
 -- ============================================================================
 
 local function toggle_terminal()
-  -- `vim.o.shell` est configuré par utils.env (pwsh sous Windows, $SHELL ailleurs)
-  require('snacks').terminal.toggle(vim.o.shell, {
-    win = {
-      position = 'bottom', -- Place le terminal en bas comme VS Code
-      height = 0.4, -- Prend 40% de la hauteur de l'écran
-    },
-  })
+  require('utils.terminal').focus_or_toggle()
 end
 
-map('n', '<leader>tt', toggle_terminal, { desc = 'Ouvrir/Masquer le terminal (bas)' })
-map({ 'n', 't' }, '<A-t>', toggle_terminal, { desc = 'Ouvrir/Masquer le terminal (bas)' })
+map('n', '<leader>tt', toggle_terminal, { desc = 'Terminal : y entrer, sinon ouvrir/masquer' })
+map({ 'n', 't' }, '<A-t>', toggle_terminal, { desc = 'Terminal : y entrer, sinon ouvrir/masquer' })
 -- Esc → mode Normal dans tout terminal. Les terminaux Snacks ont leur propre
 -- version (plugins/ui.lua), qui prend le dessus dans leurs fenêtres.
 map('t', '<Esc>', function()

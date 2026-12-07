@@ -101,4 +101,34 @@ describe('utils.terminal', function()
     vim.api.nvim_win_close(terminal_win, true)
     vim.api.nvim_win_close(explorer_win, true)
   end)
+
+  describe('toggle_action', function()
+    it('enters a visible terminal that is not the active window', function()
+      assert.are.equal('focus', terminal.toggle_action(20, 10, 0))
+    end)
+
+    it('hides the terminal when it is already the active window', function()
+      assert.are.equal('toggle', terminal.toggle_action(20, 20, 0))
+    end)
+
+    it('opens the terminal when none is visible', function()
+      assert.are.equal('toggle', terminal.toggle_action(nil, 10, 0))
+    end)
+
+    it('leaves numbered terminals (2<A-t>) to Snacks', function()
+      assert.are.equal('toggle', terminal.toggle_action(20, 10, 2))
+    end)
+  end)
+
+  it('find_shell_window() ignores ordinary windows', function()
+    vim.cmd('only')
+    assert.is_nil(terminal.find_shell_window())
+  end)
+
+  it('the terminal key is mapped to focus_or_toggle()', function()
+    for _, lhs in ipairs({ '<leader>tt', '<A-t>' }) do
+      assert.is_not_equal('', vim.fn.maparg(lhs, 'n'), 'Missing keymap: ' .. lhs)
+    end
+    assert.are.equal('function', type(terminal.focus_or_toggle))
+  end)
 end)

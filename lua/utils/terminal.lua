@@ -93,6 +93,49 @@ function M.focus_code()
   end
 end
 
+-- Touche « terminal » : focus_or_toggle()
+--- Fenêtre du terminal bas (Snacks) : en bas, 40 % de la hauteur.
+local WIN_OPTS = { position = 'bottom', height = 0.4 }
+
+--- Fenêtre visible (onglet courant) d'un terminal shell, ou nil.
+--- Les applications plein écran (lazygit…) ne comptent pas.
+--- @return integer|nil
+function M.find_shell_window()
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    local buf = vim.api.nvim_win_get_buf(win)
+    if vim.bo[buf].buftype == 'terminal' and not M.runs_fullscreen_app(buf) then
+      return win
+    end
+  end
+  return nil
+end
+
+--- Que doit faire la touche « terminal » ? (fonction pure, testable)
+--- Un compteur (`2<A-t>`) désigne un terminal numéroté : comportement Snacks inchangé.
+--- @param shell_win integer|nil  fenêtre d'un terminal shell visible
+--- @param current_win integer    fenêtre active
+--- @param count integer          compteur saisi avant la touche (0 = aucun)
+--- @return 'focus'|'toggle'
+function M.toggle_action(shell_win, current_win, count)
+  if count == 0 and shell_win ~= nil and shell_win ~= current_win then
+    return 'focus'
+  end
+  return 'toggle'
+end
+
+--- Touche « terminal » : y entrer s'il est visible ailleurs, sinon le basculer.
+function M.focus_or_toggle()
+  local shell_win = M.find_shell_window()
+  local action = M.toggle_action(shell_win, vim.api.nvim_get_current_win(), vim.v.count)
+
+  if action == 'focus' then
+    vim.api.nvim_set_current_win(shell_win)
+    vim.cmd('startinsert')
+    return
+  end
+  require('snacks').terminal.toggle(vim.o.shell, WIN_OPTS)
+end
+
 --- Impose <Esc> dans CHAQUE terminal, à chaque entrée en mode terminal.
 --- Snacks pose ses propres mappings locaux au buffer (double <Esc>) : un mapping
 --- défini ici, après eux, sur le même buffer, les remplace de façon certaine.
