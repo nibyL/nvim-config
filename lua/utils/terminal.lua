@@ -57,4 +57,20 @@ function M.esc_keys(buf)
   return '<C-\\><C-n>'
 end
 
+
+--- Impose <Esc> dans CHAQUE terminal, à chaque entrée en mode terminal.
+--- Snacks pose ses propres mappings locaux au buffer (double <Esc>) : un mapping
+--- défini ici, après eux, sur le même buffer, les remplace de façon certaine.
+function M.setup()
+  vim.api.nvim_create_autocmd('TermEnter', {
+    group = vim.api.nvim_create_augroup('UserTerminalEsc', { clear = true }),
+    desc = 'Esc → mode Normal dans les terminaux',
+    callback = function(args)
+      local buf = args.buf
+      vim.keymap.set('t', '<Esc>', function()
+        return M.esc_keys(buf)
+      end, { buffer = buf, expr = true, desc = 'Quitter le mode terminal (Esc)' })
+    end,
+  })
+end
 return M

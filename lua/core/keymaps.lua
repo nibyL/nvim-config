@@ -32,7 +32,7 @@ map({ 'n', 't' }, '<A-t>', toggle_terminal, { desc = 'Ouvrir/Masquer le terminal
 map('t', '<Esc>', function()
   return require('utils.terminal').esc_keys(vim.api.nvim_get_current_buf())
 end, { expr = true, desc = 'Quitter le mode terminal (Esc)' })
-
+require('utils.terminal').setup()
 -- ============================================================================
 -- NAVIGATION ENTRE LES FENÊTRES
 -- ============================================================================

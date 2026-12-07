@@ -18,24 +18,6 @@ return function()
     require('snacks').setup({
       terminal = {
         enabled = true,
-        win = {
-          keys = {
-            -- Esc simple → mode Normal, sauf pour les applications plein écran
-            -- (lazygit, fzf, nvim…) qui ont besoin du vrai <Esc>.
-            term_normal = {
-              '<esc>',
-              function(self)
-                if require('utils.terminal').runs_fullscreen_app(self.buf) then
-                  return '<esc>'
-                end
-                vim.cmd('stopinsert')
-              end,
-              mode = 't',
-              expr = true,
-              desc = 'Esc → mode Normal (sauf applications plein écran)',
-            },
-          },
-        },
       },
       picker = {
         enabled = true,

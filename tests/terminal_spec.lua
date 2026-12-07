@@ -39,4 +39,19 @@ describe('utils.terminal', function()
     assert.is_false(terminal.runs_fullscreen_app(buffer_running('unless')))
     assert.is_false(terminal.runs_fullscreen_app(buffer_running('vimeo-dl')))
   end)
+
+  it('setup() makes <Esc> a buffer-local terminal mapping on TermEnter', function()
+    terminal.setup()
+    local buf = buffer_running('pwsh')
+    vim.api.nvim_exec_autocmds('TermEnter', { buffer = buf })
+
+    local found
+    for _, map in ipairs(vim.api.nvim_buf_get_keymap(buf, 't')) do
+      if map.lhs == '<Esc>' then
+        found = map
+      end
+    end
+    assert.is_not_nil(found, 'no buffer-local <Esc> terminal mapping')
+    assert.are.equal(1, found.expr)
+  end)
 end)
