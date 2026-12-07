@@ -11,6 +11,7 @@ Ce document résume l'audit de la config, puis les évolutions qui ont suivi. Le
 | v1.5.1 | Correctif lint : `luacheck` (ligne trop longue) |
 | v1.6.0 | Tabline native cliquable, démarrage allégé |
 | v1.7.1 | `Esc` quitte le mode terminal ; cache des binaires LSP ; correctifs de tests |
+| v1.8.0 | Maven rapide (javac direct), `Alt+R`/`F6` en insertion, `Esc` terminal fiabilisé |
 ---
 
 ## v1.3.0 — Corrections de l'audit
@@ -110,6 +111,13 @@ Notes :
 | T3 | `blank_line_spec` : le curseur est ramené en colonne 3 en mode Normal | Assertion corrigée | `tests/blank_line_spec` |
 | T4 | `safe_fatal_spec` : chemin Windows non échappé dans le script enfant (`\U`, `\a`…) → enfant bloqué | `%q` + garde-fou `cq 97` | `tests/safe_fatal_spec` |
 
+## v1.8.0 — Maven rapide, Alt+R en insertion, Esc
+
+| # | Problème / évolution | Correction | Fichiers |
+|---|---|---|---|
+| M1 | `Alt+R` sur un projet Maven : plusieurs secondes (démarrage de Maven à chaque fois) | Voie rapide `javac` → `target/classes` si le pom n'a que des dépendances `test` ; sinon Maven (`mvnd` prioritaire) ; interrupteur `vim.g.java_maven_fast` | `tools/compiler` |
+| M2 | `Alt+R` / `F6` ne marchaient pas en mode Insertion | Sortie d'Insertion puis mapping Normal | `tools/compiler` |
+| T5 | `Esc` toujours sans effet dans certains terminaux | `<Esc>` local au buffer posé à chaque `TermEnter` (indépendant de la fusion des touches de Snacks) | `utils/terminal`, `core/keymaps` |
 
 ## Vérifié sur la machine de l'auteur
 

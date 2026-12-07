@@ -81,9 +81,11 @@ The tabline shows one tab per listed buffer (same order as `H` / `L`).
 
 | Keymap | Mode | Action |
 |---|---|---|
-| `<A-r>` | n | Compile & Run current file |
 | `<F6>` | n | Compile only |
+| `<A-r>` | n, i | Compile & Run current file (from insert mode too) |
 
+
+Maven projects without runtime dependencies are compiled directly with `javac` (fast path); set `vim.g.java_maven_fast = false` to always use Maven.
 Supported: `.c`, `.cpp`, `.asm`, `.py`, `.java`. Native tools or WSL are detected automatically, Java projects (Maven, Gradle or plain `javac`) from the nearest build file, and the command matches the terminal's shell (PowerShell, cmd.exe or POSIX).
 For Python, `<F6>` only byte-compiles (`py_compile`).
 For Python, `<F6>` only byte-compiles (`py_compile`).
