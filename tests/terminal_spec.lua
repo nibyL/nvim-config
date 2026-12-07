@@ -16,17 +16,32 @@ describe('utils.terminal', function()
     return buf
   end
 
-  it('leaves terminal mode for a plain shell', function()
+  after_each(function()
+    vim.g.terminal_esc_target = nil
+  end)
+
+  it('Esc goes back to the code window by default', function()
+    local keys = terminal.esc_keys(buffer_running('pwsh'))
+    assert.are.equal('<C-\\><C-n>', keys:sub(1, 10))
+    assert.is_truthy(keys:find('focus_code', 1, true))
+  end)
+
+  it('can stay in the terminal Normal mode instead', function()
+    vim.g.terminal_esc_target = 'terminal'
     assert.are.equal('<C-\\><C-n>', terminal.esc_keys(buffer_running('pwsh')))
   end)
 
-  it('leaves terminal mode for a terminal Snacks knows nothing about', function()
-    assert.are.equal('<C-\\><C-n>', terminal.esc_keys(buffer_running(nil)))
+  it('treats a terminal Snacks knows nothing about like a shell', function()
+    local keys = terminal.esc_keys(buffer_running(nil))
+    assert.is_truthy(keys:find('focus_code', 1, true))
   end)
 
   it('passes <Esc> through to full-screen applications', function()
-    for _, cmd in ipairs({ 'lazygit', 'fzf --height 40%', 'nvim -u NONE', 'btop' }) do
-      assert.are.equal('<Esc>', terminal.esc_keys(buffer_running(cmd)), cmd)
+    for _, target in ipairs({ 'code', 'terminal' }) do
+      vim.g.terminal_esc_target = target
+      for _, cmd in ipairs({ 'lazygit', 'fzf --height 40%', 'nvim -u NONE', 'btop' }) do
+        assert.are.equal('<Esc>', terminal.esc_keys(buffer_running(cmd)), cmd)
+      end
     end
   end)
 
@@ -53,5 +68,37 @@ describe('utils.terminal', function()
     end
     assert.is_not_nil(found, 'no buffer-local <Esc> terminal mapping')
     assert.are.equal(1, found.expr)
+  end)
+
+  it('focus_code() goes back to the previous editing window', function()
+    vim.cmd('only')
+    vim.cmd('enew')
+    local code_win = vim.api.nvim_get_current_win()
+    vim.cmd('botright new')
+    vim.bo.buftype = 'nofile'
+    local scratch_win = vim.api.nvim_get_current_win()
+
+    terminal.focus_code()
+    assert.are.equal(code_win, vim.api.nvim_get_current_win())
+
+    vim.api.nvim_win_close(scratch_win, true)
+  end)
+
+  it('focus_code() skips a previous window that is not an editor', function()
+    vim.cmd('only')
+    vim.cmd('enew')
+    local code_win = vim.api.nvim_get_current_win()
+    vim.cmd('botright new') -- fenêtre type « explorateur »
+    vim.bo.buftype = 'nofile'
+    local explorer_win = vim.api.nvim_get_current_win()
+    vim.cmd('botright new') -- fenêtre type « terminal » (la précédente est l'explorateur)
+    vim.bo.buftype = 'nofile'
+    local terminal_win = vim.api.nvim_get_current_win()
+
+    terminal.focus_code()
+    assert.are.equal(code_win, vim.api.nvim_get_current_win())
+
+    vim.api.nvim_win_close(terminal_win, true)
+    vim.api.nvim_win_close(explorer_win, true)
   end)
 end)

@@ -701,7 +701,6 @@ vim.keymap.set('n', '<F6>', function()
   compile_and_run(false)
 end, { desc = 'Compiler uniquement' })
 
-
 -- Depuis le mode Insertion : on en sort d'abord (Esc), puis le mapping Normal
 -- s'exécute. (Un mapping direct en Insertion échouerait : `startinsert` est
 -- ignoré quand on est déjà en Insertion, le terminal ne recevrait pas le focus.)

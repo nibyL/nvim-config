@@ -28,7 +28,8 @@ Leader key: **`<Space>`**
 |---|---|---|
 | `<leader>tt` | n | Toggle terminal (bottom split, Snacks) |
 | `<A-t>` | n, t | Toggle terminal (bottom split, Snacks) |
-| `<Esc>` | t | Leave terminal mode (passed through to full-screen apps started by Snacks: lazygit, fzf, nvim…) |
+| `<Esc>` | t | Leave the terminal and go back to the code window in Normal mode (passed through to full-screen apps; `vim.g.terminal_esc_target = 'terminal'` keeps the old "stay in the terminal" behaviour) |
+| `<C-\><C-n>` | t | Terminal Normal mode (scroll and copy the output) |
 
 > No `<leader>` mapping exists in terminal mode: `<Space>` is the leader and would delay every space typed in the shell.
 

@@ -117,7 +117,7 @@ Notes :
 |---|---|---|---|
 | M1 | `Alt+R` sur un projet Maven : plusieurs secondes (démarrage de Maven à chaque fois) | Voie rapide `javac` → `target/classes` si le pom n'a que des dépendances `test` ; sinon Maven (`mvnd` prioritaire) ; interrupteur `vim.g.java_maven_fast` | `tools/compiler` |
 | M2 | `Alt+R` / `F6` ne marchaient pas en mode Insertion | Sortie d'Insertion puis mapping Normal | `tools/compiler` |
-| T5 | `Esc` toujours sans effet dans certains terminaux | `<Esc>` local au buffer posé à chaque `TermEnter` (indépendant de la fusion des touches de Snacks) | `utils/terminal`, `core/keymaps` |
+| T5 | `Esc` ne ramenait pas dans le code : il restait dans le mode Normal du terminal (T-NORMAL) | `Esc` → fenêtre de code en mode Normal ; mapping posé à chaque `TermEnter` (indépendant de Snacks) ; `vim.g.terminal_esc_target = 'terminal'` pour l'ancien comportement | `utils/terminal`, `core/keymaps` |
 
 ## Vérifié sur la machine de l'auteur
 

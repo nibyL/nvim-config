@@ -1,13 +1,15 @@
 -- ============================================================================
 -- TERMINAL : touche <Esc>
 -- ============================================================================
--- Dans un terminal, <Esc> doit ramener en mode Normal. Exception : les
--- applications plein écran (lazygit, fzf, un autre Neovim…) utilisent <Esc>
--- pour elles-mêmes ; on le leur laisse passer tel quel.
+-- Dans un terminal, <Esc> ramène dans la fenêtre de CODE, en mode Normal
+-- (`vim.g.terminal_esc_target = 'terminal'` : reste dans le mode Normal du
+-- terminal à la place). <C-\><C-n> entre toujours dans le mode Normal du
+-- terminal (défilement, copie de la sortie).
 --
+-- Exception : les applications plein écran (lazygit, fzf, un autre Neovim…)
+-- utilisent <Esc> pour elles-mêmes ; on le leur laisse passer tel quel.
 -- La détection ne porte que sur les terminaux ouverts par Snacks (qui
--- enregistre la commande lancée dans `vim.b.snacks_terminal`). Pour une
--- application lancée à la main DANS le shell, utiliser <C-\><C-n> ou Alt+h/j/k/l.
+-- enregistre la commande lancée dans `vim.b.snacks_terminal`).
 -- ============================================================================
 
 local M = {}
@@ -23,6 +25,9 @@ local FULLSCREEN_APPS = {
   'yazi',
   'less',
 }
+
+local TO_NORMAL = '<C-\\><C-n>'
+local TO_CODE = TO_NORMAL .. '<Cmd>lua require("utils.terminal").focus_code()<CR>'
 
 --- Commande lancée par Snacks dans ce terminal, en minuscules ('' si inconnue).
 local function snacks_command(buf)
@@ -54,9 +59,39 @@ function M.esc_keys(buf)
   if M.runs_fullscreen_app(buf) then
     return '<Esc>'
   end
-  return '<C-\\><C-n>'
+  if vim.g.terminal_esc_target == 'terminal' then
+    return TO_NORMAL
+  end
+  return TO_CODE
 end
 
+--- Fenêtre d'édition : un vrai fichier, dans une fenêtre non flottante.
+local function is_editor_window(win)
+  if vim.api.nvim_win_get_config(win).relative ~= '' then
+    return false
+  end
+  return vim.bo[vim.api.nvim_win_get_buf(win)].buftype == ''
+end
+
+--- Retourne dans la fenêtre de code : la précédente si c'est un vrai fichier,
+--- sinon la première fenêtre d'édition trouvée.
+function M.focus_code()
+  local previous = vim.fn.winnr('#')
+  if previous > 0 then
+    local win = vim.fn.win_getid(previous)
+    if win ~= 0 and is_editor_window(win) then
+      vim.api.nvim_set_current_win(win)
+      return
+    end
+  end
+
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if is_editor_window(win) then
+      vim.api.nvim_set_current_win(win)
+      return
+    end
+  end
+end
 
 --- Impose <Esc> dans CHAQUE terminal, à chaque entrée en mode terminal.
 --- Snacks pose ses propres mappings locaux au buffer (double <Esc>) : un mapping
@@ -64,13 +99,14 @@ end
 function M.setup()
   vim.api.nvim_create_autocmd('TermEnter', {
     group = vim.api.nvim_create_augroup('UserTerminalEsc', { clear = true }),
-    desc = 'Esc → mode Normal dans les terminaux',
+    desc = 'Esc → fenêtre de code en mode Normal',
     callback = function(args)
       local buf = args.buf
       vim.keymap.set('t', '<Esc>', function()
         return M.esc_keys(buf)
-      end, { buffer = buf, expr = true, desc = 'Quitter le mode terminal (Esc)' })
+      end, { buffer = buf, expr = true, desc = 'Quitter le terminal vers le code (Esc)' })
     end,
   })
 end
+
 return M
