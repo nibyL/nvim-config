@@ -185,9 +185,13 @@ describe('tools.compiler', function()
       ctx.is_dir = function(path)
         return dirs[path] == true
       end
-      ctx.read_lines = function()
+      ctx.read_lines = function(path)
+        if o.contents and o.contents[path] then
+          return o.contents[path]
+        end
         return o.source
       end
+      ctx.maven_fast = o.maven_fast
       ctx.list_java = function()
         return o.siblings or {}
       end
@@ -290,6 +294,7 @@ describe('tools.compiler', function()
 
     it('maven: finds pom.xml in a parent folder and runs exec:java in one call', function()
       local ctx = java_ctx({
+        maven_fast = false,
         bins = { 'mvn' },
         files = { '/m/pom.xml' },
         source = program('app', 'Hello'),
@@ -357,6 +362,127 @@ describe('tools.compiler', function()
         source = program(nil, 'App'),
       })
       assert.are.equal('Java (Maven)', compiler.plan('/r/mod/src/App.java', ctx).title)
+    end)
+
+    describe('maven fast path (javac instead of Maven)', function()
+      local HELLO = '/m/src/main/java/app/Hello.java'
+
+      local function pom(...)
+        local lines = { '<project>' }
+        for _, line in ipairs({ ... }) do
+          table.insert(lines, line)
+        end
+        table.insert(lines, '</project>')
+        return lines
+      end
+
+      local JUNIT = '<dependency><artifactId>junit</artifactId><scope>test</scope></dependency>'
+      local LIBRARY = '<dependency><groupId>g</groupId><artifactId>lib</artifactId></dependency>'
+
+      local function maven_ctx(pom_lines, extra)
+        local options = {
+          bins = { 'javac', 'java', 'mvn' },
+          files = { '/m/pom.xml' },
+          source = program('app', 'Hello'),
+          contents = { ['/m/pom.xml'] = pom_lines },
+        }
+        for key, value in pairs(extra or {}) do
+          options[key] = value
+        end
+        return java_ctx(options)
+      end
+
+      it('compiles with javac when the pom only has test dependencies', function()
+        local lines = pom('<dependencies>', JUNIT, '</dependencies>')
+        local plan = compiler.plan(HELLO, maven_ctx(lines))
+        assert.are.equal('Java (Maven → javac)', plan.title)
+        local expected = table.concat({
+          "javac -encoding UTF-8 -d '/m/target/classes'",
+          "-sourcepath '/m/src/main/java'",
+          "'/m/src/main/java/app/Hello.java'",
+        }, ' ')
+        assert.are.equal(expected, plan.compile)
+        assert.are.equal("java -cp '/m/target/classes' app.Hello", plan.run)
+      end)
+
+      it('works without any dependency, and ignores commented ones', function()
+        local commented = pom('<!-- ', LIBRARY, ' -->')
+        assert.are.equal('Java (Maven → javac)', compiler.plan(HELLO, maven_ctx(commented)).title)
+        assert.are.equal('Java (Maven → javac)', compiler.plan(HELLO, maven_ctx(pom())).title)
+      end)
+
+      it('ignores dependencyManagement and plugin dependencies', function()
+        local managed = '<dependencyManagement><dependencies>%s</dependencies>'
+          .. '</dependencyManagement>'
+        local in_plugin = '<build><plugins><plugin><dependencies>%s</dependencies>'
+          .. '</plugin></plugins></build>'
+        local lines = pom(managed:format(LIBRARY), in_plugin:format(LIBRARY))
+        assert.are.equal('Java (Maven → javac)', compiler.plan(HELLO, maven_ctx(lines)).title)
+      end)
+
+      it('adds src/main/resources to the classpath when it exists', function()
+        local ctx = maven_ctx(pom(), { dirs = { '/m/src/main/resources' } })
+        local plan = compiler.plan(HELLO, ctx)
+        assert.are.equal("java -cp '/m/target/classes:/m/src/main/resources' app.Hello", plan.run)
+      end)
+
+      it('uses ; as classpath separator and Windows quoting on Windows', function()
+        local ctx = java_ctx({
+          win = true,
+          kind = 'pwsh',
+          bins = { 'javac', 'java' },
+          files = { 'C:\\m\\pom.xml' },
+          dirs = { 'C:\\m\\src\\main\\resources' },
+          source = program('app', 'Hello'),
+          contents = { ['C:\\m\\pom.xml'] = pom() },
+        })
+        local plan = compiler.plan('C:\\m\\src\\main\\java\\app\\Hello.java', ctx)
+        assert.are.equal(
+          'java -cp "C:\\m\\target\\classes;C:\\m\\src\\main\\resources" app.Hello',
+          plan.run
+        )
+      end)
+
+      it('falls back to Maven for compile, runtime or provided dependencies', function()
+        for _, scope in ipairs({ '', '<scope>compile</scope>', '<scope>runtime</scope>' }) do
+          local dependency = '<dependency><artifactId>lib</artifactId>' .. scope .. '</dependency>'
+          local lines = pom('<dependencies>', dependency, '</dependencies>')
+          assert.are.equal('Java (Maven)', compiler.plan(HELLO, maven_ctx(lines)).title, scope)
+        end
+      end)
+
+      it('falls back to Maven with a parent pom, modules or custom sources', function()
+        for _, tag in ipairs({
+          '<parent><artifactId>boot</artifactId></parent>',
+          '<modules><module>a</module></modules>',
+          '<build><sourceDirectory>custom</sourceDirectory></build>',
+        }) do
+          assert.are.equal('Java (Maven)', compiler.plan(HELLO, maven_ctx(pom(tag))).title, tag)
+        end
+      end)
+
+      it('falls back to Maven outside src/main/java', function()
+        local plan = compiler.plan('/m/src/test/java/app/HelloTest.java', maven_ctx(pom()))
+        assert.are.equal('Java (Maven)', plan.title)
+      end)
+
+      it('falls back to Maven when javac is missing or the switch is off', function()
+        local without_javac = maven_ctx(pom(), { bins = { 'java', 'mvn' } })
+        assert.are.equal('Java (Maven)', compiler.plan(HELLO, without_javac).title)
+        local switched_off = maven_ctx(pom(), { maven_fast = false })
+        assert.are.equal('Java (Maven)', compiler.plan(HELLO, switched_off).title)
+      end)
+
+      it('does not need Maven installed for a simple project', function()
+        local plan = compiler.plan(HELLO, maven_ctx(pom(), { bins = { 'javac', 'java' } }))
+        assert.are.equal('Java (Maven → javac)', plan.title)
+      end)
+
+      it('prefers mvnd over mvn when Maven is still needed', function()
+        local ctx = maven_ctx(pom(LIBRARY), { bins = { 'javac', 'java', 'mvn', 'mvnd' } })
+        local plan = compiler.plan(HELLO, ctx)
+        assert.are.equal('mvnd -q', plan.check:sub(1, 7))
+      end)
     end)
   end)
 end)

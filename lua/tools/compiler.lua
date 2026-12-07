@@ -36,6 +36,8 @@ local function default_ctx()
     list_java = function(dir)
       return vim.fn.glob(dir .. '/*.java', false, true)
     end,
+    -- `vim.g.java_maven_fast = false` force l'usage de Maven pour tous les projets
+    maven_fast = vim.g.java_maven_fast ~= false,
   }
 end
 
@@ -185,6 +187,48 @@ local function parse_java(lines)
   return pkg, has_main == true
 end
 
+--- Le projet Maven peut-il être compilé directement avec javac, sans lancer Maven ?
+--- Oui s'il n'a AUCUNE dépendance d'exécution (seulement `test`), pas de parent,
+--- pas de modules et pas de dossier de sources personnalisé : tout ce qui est
+--- nécessaire se trouve alors dans src/main/java.
+--- @param lines string[]  contenu de pom.xml
+--- @return boolean
+local function pom_is_simple(lines)
+  local pom = table.concat(lines, '\n')
+  pom = pom:gsub('<!%-%-.-%-%->', '') -- commentaires
+
+  if
+    pom:find('<parent>', 1, true)
+    or pom:find('<modules>', 1, true)
+    or pom:find('<sourceDirectory>', 1, true)
+  then
+    return false
+  end
+
+  -- Gestion de versions, plugins et profils : ce ne sont pas des dépendances du projet
+  pom = pom:gsub('<dependencyManagement>.-</dependencyManagement>', '')
+  pom = pom:gsub('<build>.-</build>', '')
+  pom = pom:gsub('<profiles>.-</profiles>', '')
+
+  for dependency in pom:gmatch('<dependency>(.-)</dependency>') do
+    local scope = dependency:match('<scope>%s*(.-)%s*</scope>') or 'compile'
+    if scope ~= 'test' then
+      return false
+    end
+  end
+  return true
+end
+
+--- `file` est-il dans le dossier `dir` ? (insensible à la casse sous Windows)
+local function is_under(file, dir, windows)
+  local normalized_file = file:gsub('\\', '/')
+  local normalized_dir = dir:gsub('\\', '/')
+  if windows then
+    normalized_file, normalized_dir = normalized_file:lower(), normalized_dir:lower()
+  end
+  return normalized_file:sub(1, #normalized_dir + 1) == normalized_dir .. '/'
+end
+
 --- @return CompilePlan|nil plan
 --- @return string|nil err
 local function plan_java(file, base, ctx)
@@ -219,11 +263,59 @@ local function plan_java(file, base, ctx)
     return nil
   end
 
+  --- Compilation directe avec javac pour un projet Maven « simple ». Évite de
+  --- démarrer Maven (JVM + plugins) : une fraction de seconde au lieu de plusieurs.
+  --- Renvoie nil quand ce n'est pas possible : Maven prend alors le relais.
+  local function maven_fast_plan(root)
+    if ctx.maven_fast == false or not ctx.has('javac') then
+      return nil
+    end
+    if has_main and not ctx.has('java') then
+      return nil
+    end
+
+    local sources = join(join(join(root, 'src'), 'main'), 'java')
+    if not is_under(file, sources, ctx.is_windows) then
+      return nil
+    end
+    if not pom_is_simple(ctx.read_lines(join(root, 'pom.xml'))) then
+      return nil
+    end
+
+    local classes = join(join(root, 'target'), 'classes')
+    local resources = join(join(join(root, 'src'), 'main'), 'resources')
+    local classpath = classes
+    if ctx.is_dir(resources) then
+      classpath = classes .. (ctx.is_windows and ';' or ':') .. resources
+    end
+
+    local plan = {
+      title = 'Java (Maven → javac)',
+      runner = 'native',
+      compile = string.format(
+        'javac -encoding UTF-8 -d %s -sourcepath %s %s',
+        quote(classes),
+        quote(sources),
+        quote(file)
+      ),
+      warn = warn,
+    }
+    if has_main then
+      plan.run = string.format('java -cp %s %s', quote(classpath), fqcn)
+    end
+    return plan
+  end
   local root, marker = find_up(dir, BUILD_FILES, ctx)
 
   -- --- Maven ----------------------------------------------------------------
   if marker == 'pom.xml' then
-    local tool = build_tool(root, ctx.is_windows and 'mvnw.cmd' or 'mvnw', 'mvn')
+    local fast = maven_fast_plan(root)
+    if fast then
+      return fast
+    end
+
+    local wrapper = ctx.is_windows and 'mvnw.cmd' or 'mvnw'
+    local tool = build_tool(root, wrapper, ctx.has('mvnd') and 'mvnd' or 'mvn')
     if not tool then
       return nil, 'Maven introuvable (ni `mvnw` dans le projet, ni `mvn` dans le PATH).'
     end
@@ -608,5 +700,18 @@ end, { desc = 'Compiler & Exécuter' })
 vim.keymap.set('n', '<F6>', function()
   compile_and_run(false)
 end, { desc = 'Compiler uniquement' })
+
+
+-- Depuis le mode Insertion : on en sort d'abord (Esc), puis le mapping Normal
+-- s'exécute. (Un mapping direct en Insertion échouerait : `startinsert` est
+-- ignoré quand on est déjà en Insertion, le terminal ne recevrait pas le focus.)
+vim.keymap.set('i', '<A-r>', '<Esc><A-r>', {
+  remap = true,
+  desc = 'Compiler & Exécuter (depuis l’insertion)',
+})
+vim.keymap.set('i', '<F6>', '<Esc><F6>', {
+  remap = true,
+  desc = 'Compiler uniquement (depuis l’insertion)',
+})
 
 return M
