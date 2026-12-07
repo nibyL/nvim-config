@@ -94,8 +94,10 @@ function M.focus_code()
 end
 
 -- Touche « terminal » : focus_or_toggle()
---- Fenêtre du terminal bas (Snacks) : en bas, 40 % de la hauteur.
-local WIN_OPTS = { position = 'bottom', height = 0.4 }
+--- Options Snacks du terminal bas : en bas, 40 % de la hauteur.
+--- ⚠ `position` et `height` doivent être DANS `win` : passés à la racine, Snacks
+--- les ignore et ouvre le terminal en fenêtre flottante.
+M.WIN_OPTS = { win = { position = 'bottom', height = 0.4 } }
 
 --- Fenêtre visible (onglet courant) d'un terminal shell, ou nil.
 --- Les applications plein écran (lazygit…) ne comptent pas.
@@ -133,7 +135,7 @@ function M.focus_or_toggle()
     vim.cmd('startinsert')
     return
   end
-  require('snacks').terminal.toggle(vim.o.shell, WIN_OPTS)
+  require('snacks').terminal.toggle(vim.o.shell, M.WIN_OPTS)
 end
 
 --- Impose <Esc> dans CHAQUE terminal, à chaque entrée en mode terminal.

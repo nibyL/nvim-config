@@ -639,9 +639,7 @@ local function execute_in_terminal(cmd)
   end
 
   -- 2. Sinon on en ouvre un nouveau (shell configuré par utils.env)
-  local term_win = require('snacks').terminal.open(vim.o.shell, {
-    win = { position = 'bottom', height = 0.4 },
-  })
+  local term_win = require('snacks').terminal.open(vim.o.shell, require('utils.terminal').WIN_OPTS)
 
   if term_win and term_win.buf and vim.api.nvim_buf_is_valid(term_win.buf) then
     local job_id = vim.b[term_win.buf].terminal_job_id

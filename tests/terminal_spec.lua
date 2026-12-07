@@ -131,4 +131,10 @@ describe('utils.terminal', function()
     end
     assert.are.equal('function', type(terminal.focus_or_toggle))
   end)
+
+  it('opens the terminal as a bottom split (options wrapped in `win`)', function()
+    assert.are.equal('bottom', terminal.WIN_OPTS.win.position)
+    assert.are.equal(0.4, terminal.WIN_OPTS.win.height)
+    assert.is_nil(terminal.WIN_OPTS.position, 'position at the root is ignored by Snacks')
+  end)
 end)
