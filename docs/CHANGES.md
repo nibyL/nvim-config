@@ -14,6 +14,7 @@ Ce document résume l'audit de la config, puis les évolutions qui ont suivi. Le
 | v1.8.0 | Maven rapide (javac direct), `Alt+R`/`F6` en insertion, `Esc` terminal fiabilisé |
 | v1.8.1 | `Esc` ramène dans le code en mode Normal ; formatage stylua |
 | v1.9.0 | `Alt+t` / `<leader>tt` : entrer dans le terminal s'il est visible, sinon le basculer |
+| v1.10.0 | Multi-curseurs (Alt+clic) |
 ---
 
 ## v1.3.0 — Corrections de l'audit
@@ -127,6 +128,12 @@ Notes :
 | # | Évolution | Détail | Fichiers |
 |---|---|---|---|
 | U1 | `Alt+t` / `<leader>tt` fermaient le terminal même quand on n'y était pas | Terminal visible mais inactif → on y entre ; actif → on le masque ; absent → on l'ouvre. Les applications plein écran (lazygit…) sont ignorées ; un compteur (`2<A-t>`) garde le comportement Snacks | `utils/terminal`, `core/keymaps` |
+
+## v1.10.0 — Multi-curseurs
+
+| # | Évolution | Détail | Fichiers |
+|---|---|---|---|
+| X1 | Multi-curseurs façon VS Code | multicursor.nvim, installé à la première utilisation (aucun coût au démarrage) ; `Alt+clic`, `Alt+glisser`, `Alt+d`, `<leader>cm/cj/ck` ; appels protégés (message clair si l'API diffère) | `utils/multicursor`, `core/keymaps` |
 
 ## Vérifié sur la machine de l'auteur
 

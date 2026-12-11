@@ -75,6 +75,9 @@ end, { desc = 'Insérer une ligne vide sous le curseur' })
 map('i', '<C-z>', '<C-o>u', { desc = 'Annuler (mode Insertion)' })
 map('i', '<C-y>', '<C-o><C-r>', { desc = 'Rétablir (mode Insertion)' })
 
+-- Multi-curseurs (Alt+clic, Alt+d, <leader>cm / cj / ck) : plugin chargé au premier usage
+require('utils.multicursor').setup_keymaps()
+
 -- Commentaires (natif Neovim 0.10+)
 map('n', '<leader>/', 'gcc', { remap = true, desc = 'Commenter la ligne' })
 map('v', '<leader>/', 'gc', { remap = true, desc = 'Commenter la sélection' })

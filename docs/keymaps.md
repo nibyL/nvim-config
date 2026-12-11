@@ -128,3 +128,19 @@ For Python, `<F6>` only byte-compiles (`py_compile`).
 | `:LspRescan` | Rescan installed language servers (clears the binary cache) |
 
 ---
+
+## Multi-cursors
+
+The plugin (multicursor.nvim) is installed on first use. Commands apply to every cursor.
+
+| Keymap | Mode | Action |
+|---|---|---|
+| `<A-LeftMouse>` | n | Add / remove a cursor (Alt+click); `<A-LeftDrag>` adds a column of cursors |
+| `<A-d>` | n, x | Add a cursor on the next match of the word / selection |
+| `<A-D>` | n, x | Skip this match |
+| `<leader>cm` | n, x | Cursors on all matches |
+| `<leader>cj` / `<leader>ck` | n, x | Add a cursor below / above |
+| `<Esc>` | n | With several cursors: disable, then clear them |
+| `<leader>cx` | n, x | With several cursors: delete the main cursor |
+
+---

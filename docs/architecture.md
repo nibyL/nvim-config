@@ -83,6 +83,7 @@ loading it gained nothing and required a timing workaround.
 | `health` | Custom `:checkhealth` implementation |
 | `directory_history` | Persistent directory history (`setup()`, `list()`, `pick()`) |
 | `blank_line` | `<CR>` in normal mode: blank line below, indentation applied on the next insert (lazy-loaded) |
+| `multicursor` | multicursor.nvim loader: installs and configures the plugin on first use; every call is guarded |
 ---
 
 ## Strict fail-fast contract
