@@ -15,6 +15,7 @@ Ce document résume l'audit de la config, puis les évolutions qui ont suivi. Le
 | v1.8.1 | `Esc` ramène dans le code en mode Normal ; formatage stylua |
 | v1.9.0 | `Alt+t` / `<leader>tt` : entrer dans le terminal s'il est visible, sinon le basculer |
 | v1.10.0 | Multi-curseurs (Alt+clic) |
+
 ---
 
 ## v1.3.0 — Corrections de l'audit
@@ -103,6 +104,7 @@ Notes :
 | # | Problème | Correction | Fichiers |
 |---|---|---|---|
 | K4 | La CI « lint » échouait : `luacheck` limite aussi les **commentaires** à 120 colonnes (`core/on_demand.lua`, 124). `v1.5.0` a été posé avant que la CI soit verte. | Commentaire `@param` réparti sur plusieurs lignes | `core/on_demand` |
+| K5 | La CI Windows échouait à « Install Neovim » (`unzip` absent du PATH PowerShell des runners récents) | Téléchargement et décompression par PowerShell sous Windows ; l'action reste utilisée sur Linux et macOS | `.github/workflows/ci.yml` |
 
 
 ## v1.7.1 — Terminal, démarrage et tests

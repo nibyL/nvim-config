@@ -50,10 +50,23 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install Neovim
+        if: runner.os != 'Windows'
         uses: rhysd/action-setup-vim@v1
         with:
           neovim: true
           version: ${{ matrix.neovim }}
+
+      # Windows : l'action a besoin de `unzip`, absent du PATH PowerShell sur les
+      # runners récents. On télécharge et on décompresse nous-mêmes (stable / nightly).
+      - name: Install Neovim (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $url = "https://github.com/neovim/neovim/releases/download/${{ matrix.neovim }}/nvim-win64.zip"
+          Invoke-WebRequest -Uri $url -OutFile "$env:RUNNER_TEMP\nvim.zip"
+          Expand-Archive -Path "$env:RUNNER_TEMP\nvim.zip" -DestinationPath "$env:RUNNER_TEMP\nvim"
+          Add-Content -Path $env:GITHUB_PATH -Value "$env:RUNNER_TEMP\nvim\nvim-win64\bin"
+          & "$env:RUNNER_TEMP\nvim\nvim-win64\bin\nvim.exe" --version
 
       - name: Install plenary
         shell: bash
