@@ -40,6 +40,7 @@ Ce document résume l'audit de la config, puis les évolutions qui ont suivi. Le
 | B14 | Pandoc écrivait un `.html` à côté du Markdown | Fichier temporaire + `vim.ui.open` + stderr affiché | `tools/pandoc` |
 | B15 | `tempdir` toujours relocalisé sur Windows, même sans espace | Relocalisé uniquement si le chemin contient un espace | `utils/env` |
 | B16 | `<leader>fm` sans serveur LSP compatible : erreur brute « Format request failed, no matching language servers » | Vérification préalable des clients ; message clair en français | `core/keymaps` |
+| C1 | Accepter une suggestion en milieu de mot conservait le reste du mot (mode `insert`) | Mode `replace` (équivalent de `editor.suggest.insertMode`), réglable par `vim.g.suggest_insert_mode` ; pas appliqué aux snippets | `utils/completion`, `plugins/blink` |
 
 ### Qualité / dette
 

@@ -26,7 +26,7 @@ return function()
 
   blink.setup({
     keymap = {
-      ['<CR>'] = { 'accept', 'fallback' },
+      ['<CR>'] = { require('utils.completion').accept_replace, 'fallback' },
       ['<Tab>'] = { 'select_next', 'snippet_forward', 'fallback' },
       ['<S-Tab>'] = { 'select_prev', 'snippet_backward', 'fallback' },
       ['<Esc>'] = { 'cancel', 'fallback' },

@@ -84,6 +84,7 @@ loading it gained nothing and required a timing workaround.
 | `directory_history` | Persistent directory history (`setup()`, `list()`, `pick()`) |
 | `blank_line` | `<CR>` in normal mode: blank line below, indentation applied on the next insert (lazy-loaded) |
 | `multicursor` | multicursor.nvim loader: installs and configures the plugin on first use; every call is guarded |
+| `completion` | Completion accept in `replace` mode (VS Code `insertMode`): replaces the rest of the word; `vim.g.suggest_insert_mode = 'insert'` to disable |
 ---
 
 ## Strict fail-fast contract
