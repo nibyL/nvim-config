@@ -484,5 +484,136 @@ describe('tools.compiler', function()
         assert.are.equal('mvnd -q', plan.check:sub(1, 7))
       end)
     end)
+    describe('eclipse projects (.classpath)', function()
+      local CLASSPATH = {
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<classpath>',
+        '  <classpathentry kind="con" path="org.eclipse.jdt.launching.JRE_CONTAINER"/>',
+        '  <classpathentry kind="src" path="src"/>',
+        '  <classpathentry kind="out" path="bin"/>',
+        '</classpath>',
+      }
+
+      local function eclipse_ctx(lines, extra)
+        local options = {
+          bins = { 'javac', 'java' },
+          files = { '/e/.classpath' },
+          source = program(nil, 'Segment'),
+          contents = { ['/e/.classpath'] = lines },
+        }
+        for key, value in pairs(extra or {}) do
+          options[key] = value
+        end
+        return java_ctx(options)
+      end
+
+      it('uses the source and output folders declared in .classpath', function()
+        local plan = compiler.plan('/e/src/Segment.java', eclipse_ctx(CLASSPATH))
+        assert.are.equal('Java (Eclipse)', plan.title)
+        local expected = table.concat({
+          "javac -encoding UTF-8 -d '/e/bin'",
+          "-sourcepath '/e/src'",
+          "'/e/src/Segment.java'",
+        }, ' ')
+        assert.are.equal(expected, plan.compile)
+        assert.are.equal("java -cp '/e/bin' Segment", plan.run)
+      end)
+
+      it('creates bin/ even when it does not exist yet (not out/)', function()
+        local ctx = eclipse_ctx(CLASSPATH, { dirs = {} })
+        assert.is_true(contains(compiler.plan('/e/src/Segment.java', ctx).compile, "-d '/e/bin'"))
+      end)
+
+      it('understands kind="output" and defaults to bin/', function()
+        local lines = {
+          '<classpath>',
+          '<classpathentry kind="src" path="src"/>',
+          '<classpathentry kind="output" path="classes"/>',
+          '</classpath>',
+        }
+        local plan = compiler.plan('/e/src/Segment.java', eclipse_ctx(lines))
+        assert.is_true(contains(plan.compile, "-d '/e/classes'"))
+
+        local without_output = { '<classpath><classpathentry kind="src" path="src"/></classpath>' }
+        plan = compiler.plan('/e/src/Segment.java', eclipse_ctx(without_output))
+        assert.is_true(contains(plan.compile, "-d '/e/bin'"))
+      end)
+
+      it('takes the package from the source and keeps the declared folders', function()
+        local ctx = eclipse_ctx(CLASSPATH, { source = program('metier', 'T') })
+        local plan = compiler.plan('/e/src/metier/T.java', ctx)
+        assert.are.equal("java -cp '/e/bin' metier.T", plan.run)
+        assert.is_true(contains(plan.compile, "-sourcepath '/e/src'"))
+      end)
+
+      it('adds lib entries (.jar) to both javac and java classpaths', function()
+        local lines = {
+          '<classpath>',
+          '<classpathentry kind="src" path="src"/>',
+          '<classpathentry kind="lib" path="lib/gson.jar"/>',
+          '<classpathentry kind="out" path="bin"/>',
+          '</classpath>',
+        }
+        local plan = compiler.plan('/e/src/Segment.java', eclipse_ctx(lines))
+        assert.is_true(contains(plan.compile, "-cp '/e/lib/gson.jar'"))
+        assert.are.equal("java -cp '/e/bin:/e/lib/gson.jar' Segment", plan.run)
+      end)
+
+      it('supports several source folders', function()
+        local lines = {
+          '<classpath>',
+          '<classpathentry kind="src" path="src"/>',
+          '<classpathentry kind="src" path="test"/>',
+          '<classpathentry kind="out" path="bin"/>',
+          '</classpath>',
+        }
+        local plan = compiler.plan('/e/test/SegmentTest.java', eclipse_ctx(lines))
+        assert.is_true(contains(plan.compile, "-sourcepath '/e/src:/e/test'"))
+      end)
+
+      it('ignores references to other workspace projects', function()
+        local lines = {
+          '<classpath>',
+          '<classpathentry kind="src" path="/OtherProject"/>',
+          '<classpathentry kind="src" path="src"/>',
+          '</classpath>',
+        }
+        local plan = compiler.plan('/e/src/Segment.java', eclipse_ctx(lines))
+        assert.is_true(contains(plan.compile, "-sourcepath '/e/src' "))
+      end)
+
+      it('falls back to plain javac when the file is outside every source folder', function()
+        local ctx = eclipse_ctx(CLASSPATH, { source = program(nil, 'Tool') })
+        assert.are.equal('Java', compiler.plan('/e/scripts/Tool.java', ctx).title)
+      end)
+
+      it('Maven wins over .classpath at the same level', function()
+        local ctx = eclipse_ctx(CLASSPATH, {
+          files = { '/e/.classpath', '/e/pom.xml' },
+          bins = { 'javac', 'java', 'mvn' },
+        })
+        assert.are.equal('Java (Maven)', compiler.plan('/e/src/Segment.java', ctx).title)
+      end)
+
+      it('uses ; and Windows quoting on Windows', function()
+        local lines = {
+          '<classpath>',
+          '<classpathentry kind="src" path="src"/>',
+          '<classpathentry kind="lib" path="lib/gson.jar"/>',
+          '<classpathentry kind="out" path="bin"/>',
+          '</classpath>',
+        }
+        local ctx = java_ctx({
+          win = true,
+          kind = 'pwsh',
+          bins = { 'javac', 'java' },
+          files = { 'C:\\e\\.classpath' },
+          source = program(nil, 'Segment'),
+          contents = { ['C:\\e\\.classpath'] = lines },
+        })
+        local plan = compiler.plan('C:\\e\\src\\Segment.java', ctx)
+        assert.are.equal('java -cp "C:\\e\\bin;C:\\e\\lib\\gson.jar" Segment', plan.run)
+      end)
+    end)
   end)
 end)

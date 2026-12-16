@@ -15,6 +15,8 @@ Ce document résume l'audit de la config, puis les évolutions qui ont suivi. Le
 | v1.8.1 | `Esc` ramène dans le code en mode Normal ; formatage stylua |
 | v1.9.0 | `Alt+t` / `<leader>tt` : entrer dans le terminal s'il est visible, sinon le basculer |
 | v1.10.0 | Multi-curseurs (Alt+clic) |
+| v1.10.1 | Complétion en mode replace |
+| v1.11.0 | Projets Eclipse : Alt+R et jdtls |
 
 ---
 
@@ -41,6 +43,15 @@ Ce document résume l'audit de la config, puis les évolutions qui ont suivi. Le
 | B15 | `tempdir` toujours relocalisé sur Windows, même sans espace | Relocalisé uniquement si le chemin contient un espace | `utils/env` |
 | B16 | `<leader>fm` sans serveur LSP compatible : erreur brute « Format request failed, no matching language servers » | Vérification préalable des clients ; message clair en français | `core/keymaps` |
 | C1 | Accepter une suggestion en milieu de mot conservait le reste du mot (mode `insert`) | Mode `replace` (équivalent de `editor.suggest.insertMode`), réglable par `vim.g.suggest_insert_mode` ; pas appliqué aux snippets | `utils/completion`, `plugins/blink` |
+
+
+## v1.11.0 — Projets Eclipse
+
+| # | Problème | Correction | Fichiers |
+|---|---|---|---|
+| E1 | `Alt+R` créait `out/` dans un projet Eclipse dont le `.classpath` déclare `bin` : le fichier n'était pas lu, `bin/` n'était choisi que s'il existait déjà | `.classpath` lu : dossiers `src`, sortie (`output`/`out`, défaut `bin`, créée si besoin), bibliothèques `lib` ; Maven/Gradle restent prioritaires | `tools/compiler` |
+| E2 | jdtls : « non-project file », « declared package "" does not match "src" », « Implicit super constructor Object() is undefined » sur un projet Eclipse | Racine reconnue par `.project`/`.classpath` (puis Maven/Gradle/`.git`) ; marqueur le plus proche | `lsp/jdtls` |
+
 
 ### Qualité / dette
 

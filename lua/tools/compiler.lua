@@ -110,8 +110,9 @@ end
 -- Ordre de priorité (le dossier le plus proche du fichier gagne) :
 --   1. pom.xml                  → Maven   (mvnw si présent, sinon mvn)
 --   2. build.gradle[.kts] / settings.gradle[.kts] → Gradle (gradlew sinon gradle)
---   3. sinon                    → javac « standard », racine des sources
---      déduite de la ligne `package` (src/, Eclipse bin/, IntelliJ out/…)
+--   3. .classpath (Eclipse)     → dossiers src / out / lib lus dans le fichier
+--   4. sinon                    → javac « standard », racine des sources
+--      déduite de la ligne `package` (src/, bin/ s'il existe, sinon out/)
 -- ==========================================================================
 
 local BUILD_FILES = {
@@ -120,6 +121,7 @@ local BUILD_FILES = {
   'build.gradle.kts',
   'settings.gradle',
   'settings.gradle.kts',
+  '.classpath', -- projet Eclipse : après Maven/Gradle, qui gagnent au même niveau
 }
 
 --- Dossiers « de sources » usuels : la sortie est alors un dossier frère.
@@ -229,6 +231,42 @@ local function is_under(file, dir, windows)
   return normalized_file:sub(1, #normalized_dir + 1) == normalized_dir .. '/'
 end
 
+--- Entrées utiles d'un fichier .classpath Eclipse : dossiers source, dossier de
+--- sortie et bibliothèques (.jar).
+--- @param lines string[]
+--- @return { sources: string[], output: string|nil, libs: string[] }
+local function parse_classpath(lines)
+  local entries = { sources = {}, output = nil, libs = {} }
+  local text = table.concat(lines, '\n')
+
+  for attributes in text:gmatch('<classpathentry%s+([^>]-)/?>') do
+    local kind = attributes:match('kind="([^"]*)"')
+    local path = attributes:match('path="([^"]*)"')
+    if kind and path and path ~= '' then
+      if kind == 'src' then
+        table.insert(entries.sources, path)
+      elseif kind == 'out' or kind == 'output' then
+        entries.output = path
+      elseif kind == 'lib' then
+        table.insert(entries.libs, path)
+      end
+    end
+  end
+  return entries
+end
+
+--- Chemin d'une entrée .classpath : relatif au projet, ou absolu (lecteur Windows).
+--- nil pour les références à un autre projet de l'espace de travail (« /AutreProjet »).
+local function resolve_entry(root, entry)
+  if entry:match('^%a:[/\\]') then
+    return entry
+  end
+  local first = entry:sub(1, 1)
+  if first == '/' or first == '\\' then
+    return nil
+  end
+  return join(root, (entry:gsub('/', path_sep(root))))
+end
 --- @return CompilePlan|nil plan
 --- @return string|nil err
 local function plan_java(file, base, ctx)
@@ -305,6 +343,62 @@ local function plan_java(file, base, ctx)
     end
     return plan
   end
+
+  --- Projet Eclipse : les dossiers source, de sortie et les bibliothèques viennent
+  --- du fichier .classpath. Renvoie nil si le fichier n'appartient à aucun dossier
+  --- source déclaré (le mode « javac standard » prend alors le relais).
+  local function eclipse_plan(root)
+    if not ctx.has('javac') or (has_main and not ctx.has('java')) then
+      return nil
+    end
+
+    local entries = parse_classpath(ctx.read_lines(join(root, '.classpath')))
+    local sources, belongs = {}, false
+    for _, entry in ipairs(entries.sources) do
+      local source = resolve_entry(root, entry)
+      if source then
+        table.insert(sources, source)
+        if is_under(file, source, ctx.is_windows) then
+          belongs = true
+        end
+      end
+    end
+    if not belongs then
+      return nil
+    end
+
+    local sep = ctx.is_windows and ';' or ':'
+    local output = resolve_entry(root, entries.output or 'bin') or join(root, 'bin')
+    local libs = {}
+    for _, entry in ipairs(entries.libs) do
+      local lib = resolve_entry(root, entry)
+      if lib then
+        table.insert(libs, lib)
+      end
+    end
+
+    local compile = 'javac -encoding UTF-8 -d ' .. quote(output)
+    if #libs > 0 then
+      compile = compile .. ' -cp ' .. quote(table.concat(libs, sep))
+    end
+    compile = compile .. ' -sourcepath ' .. quote(table.concat(sources, sep)) .. ' ' .. quote(file)
+
+    local plan = {
+      title = 'Java (Eclipse)',
+      runner = 'native',
+      compile = compile,
+      warn = warn,
+    }
+    if has_main then
+      local classpath = { output }
+      for _, lib in ipairs(libs) do
+        table.insert(classpath, lib)
+      end
+      plan.run = string.format('java -cp %s %s', quote(table.concat(classpath, sep)), fqcn)
+    end
+    return plan
+  end
+
   local root, marker = find_up(dir, BUILD_FILES, ctx)
 
   -- --- Maven ----------------------------------------------------------------
@@ -338,8 +432,16 @@ local function plan_java(file, base, ctx)
     return plan
   end
 
+  -- --- Eclipse (.classpath) ---------------------------------------------------
+  if marker == '.classpath' then
+    local eclipse = eclipse_plan(root)
+    if eclipse then
+      return eclipse
+    end
+  end
+
   -- --- Gradle ---------------------------------------------------------------
-  if marker then
+  if marker and marker ~= '.classpath' then
     local tool = build_tool(root, ctx.is_windows and 'gradlew.bat' or 'gradlew', 'gradle')
     if not tool then
       return nil, 'Gradle introuvable (ni `gradlew` dans le projet, ni `gradle` dans le PATH).'
